@@ -27,14 +27,22 @@ import re
 import socket
 import sys
 import threading
-import time
+import time  # noqa: F401
 import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 from xml.sax.saxutils import escape  # noqa: F401  (re-exported for export_inkml)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+STATIC_DIR = SCRIPT_DIR / "static"          # vendored KaTeX lives here
+STATIC_TYPES = {
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".woff2": "font/woff2",
+    ".txt": "text/plain; charset=utf-8",
+}
 MAX_BODY_BYTES = 10 * 1024 * 1024  # 10 MB is far beyond any realistic sample
 MAX_STROKES = 500
 MAX_POINTS_TOTAL = 50_000
@@ -65,10 +73,10 @@ DEFAULT_PROMPTS = {
         "x^{2}", "2^{n}", "e^{x}", "x^{2}+y^{2}=z^{2}", "a^{2}+b^{2}=c^{2}",
         "a_{1}+a_{2}", "t_{0}", "x_{i}^{2}",
         "\\frac{1}{2}", "\\frac{a}{b}", "\\frac{x^{2}}{2}", "\\frac{dy}{dx}",
-        "sqrt(2)", "sqrt(x+1)", "\\sqrt{2}", "\\sqrt{x+1}",
-        "sin(x)", "cos(\\theta)", "tan(x)", "ln(x)", "log(x)",
+        "\\sqrt{2}", "\\sqrt{x+1}",
+        "\\sin(x)", "\\cos(\\theta)", "\\tan(x)", "\\ln(x)", "\\log(x)",
         "f(x)=x^{2}", "\\pi\\approx3.14", "45^{\\circ}", "50\\%",
-        "n>0", "x\\leq5", "a\\neqb", "a\\rightarrowb", "p\\propto1/s",
+        "n>0", "x\\leq5", "a\\neq b", "a\\rightarrow b", "p\\propto1/s",
         "\\hat{x}", "\\bar{x}", "\\dot{x}", "\\vec{v}",
         "|x|", "\\alpha+\\beta=\\gamma",
         "\\sum_{i=1}^{n}x_{i}", "\\int_{0}^{1}xdx",
@@ -76,9 +84,29 @@ DEFAULT_PROMPTS = {
 }
 
 
-def load_prompts(path: Path) -> tuple[list[str], list[dict]]:
-    """Load prompts.json. Returns (flat_prompts, groups) where groups is
-    [{'name': str, 'start': int, 'count': int}, ...] (empty for flat lists)."""
+# Labels that are valid ground truth but are not valid LaTeX on their own
+# (a bare "{" is an unbalanced group, "%" starts a comment, "~" is a blank
+# space...). The label is saved unchanged; only what the PAGE draws differs.
+# A prompt can also set its own "display" in prompts.json, see load_prompts().
+DISPLAY_FALLBACKS = {
+    "{": r"\{",
+    "}": r"\}",
+    "%": r"\%",
+    "_": r"\_",
+    "^": r"\text{\textasciicircum}",
+    "~": r"\text{\textasciitilde}",
+}
+
+
+def load_prompts(path: Path) -> tuple[list[dict], list[str]]:
+    """Load prompts.json. Returns (items, group_names).
+
+    items is [{'index', 'label', 'display', 'group'}, ...] in file order;
+    `label` is what gets saved with the ink, `display` is the LaTeX the page
+    renders (defaults to the label). In prompts.json an entry is either a
+    string or {"label": "...", "display": "..."}. The file is either a flat
+    list or an object of named groups.
+    """
     if not path.exists():
         path.write_text(
             json.dumps(DEFAULT_PROMPTS, ensure_ascii=False, indent=2),
@@ -86,24 +114,36 @@ def load_prompts(path: Path) -> tuple[list[str], list[dict]]:
         )
         print(f"[prompts] created default prompt list at {path}")
     raw = json.loads(path.read_text(encoding="utf-8"))
-    groups: list[dict] = []
-    flat: list[str] = []
     if isinstance(raw, list):
-        items = [(None, raw)]
+        sections = [(None, raw)]
     elif isinstance(raw, dict):
-        items = list(raw.items())
+        sections = list(raw.items())
     else:
         raise ValueError("prompts.json must be a list or a {group: [items]} object")
-    for name, arr in items:
+    items: list[dict] = []
+    group_names: list[str] = []
+    for name, arr in sections:
         if not isinstance(arr, list):
-            raise ValueError(f"prompt group {name!r} must be a list of strings")
-        strs = [str(x) for x in arr if str(x).strip()]
-        if name is not None and strs:
-            groups.append({"name": name, "start": len(flat), "count": len(strs)})
-        flat.extend(strs)
-    if not flat:
+            raise ValueError(f"prompt group {name!r} must be a list")
+        added = 0
+        for entry in arr:
+            if isinstance(entry, dict):
+                label = str(entry.get("label", ""))
+                display = entry.get("display")
+            else:
+                label, display = str(entry), None
+            if not label.strip():
+                continue
+            if not display:
+                display = DISPLAY_FALLBACKS.get(label, label)
+            items.append({"index": len(items), "label": label,
+                          "display": str(display), "group": name})
+            added += 1
+        if name is not None and added:
+            group_names.append(name)
+    if not items:
         raise ValueError("prompts.json contains no prompts")
-    return flat, groups
+    return items, group_names
 
 
 def slugify(label: str) -> str:
@@ -129,6 +169,13 @@ class Collector:
         self.samples_dir.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
         self.seq = 0
+        self.total = self._count_manifest()
+
+    def _count_manifest(self) -> int:
+        if not self.manifest.exists():
+            return 0
+        with open(self.manifest, encoding="utf-8") as f:
+            return sum(1 for line in f if line.strip())
 
     # -- writing ------------------------------------------------------------
     def next_id(self, label: str) -> str:
@@ -151,6 +198,7 @@ class Collector:
             "n_points": n_points,
             "duration_ms": record.get("duration_ms"),
             "pointer_type": record.get("device", {}).get("pointer_type"),
+            "group": record.get("group"),
             "session_id": record.get("session_id"),
             "saved_at": record.get("collected_at"),
         }
@@ -161,7 +209,8 @@ class Collector:
                 f.write("\n")
             with open(self.manifest, "a", encoding="utf-8") as f:
                 f.write(json.dumps(line, ensure_ascii=False) + "\n")
-            total = sum(1 for _ in open(self.manifest, encoding="utf-8"))
+            self.total += 1
+            total = self.total
         return line["file"], total
 
     # -- reading ------------------------------------------------------------
@@ -242,12 +291,15 @@ def validate_sample(body: dict) -> tuple[dict, str | None]:
     if not isinstance(prompt_index, int):
         prompt_index = None
     session_id = str(body.get("session_id", ""))[:64]
+    group = body.get("group")
+    group = str(group)[:64] if isinstance(group, str) and group else None
 
     record = {
         "format_version": 1,
         "id": "",  # filled by Collector.save()/next_id
         "label": label,
         "prompt_index": prompt_index,
+        "group": group,
         "strokes": cleaned_strokes,
         "canvas": canvas,
         "device": device,
@@ -272,9 +324,8 @@ def lan_ip() -> str | None:
 
 class Handler(BaseHTTPRequestHandler):
     collector: Collector
-    prompts: list[str]
-    groups: list[dict]
-    index_html: bytes
+    prompts_path: Path
+    index_path: Path
 
     # -- helpers ------------------------------------------------------------
     def _send(self, code: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
@@ -292,6 +343,15 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"),
                    "application/json; charset=utf-8")
 
+    def _static(self, rel: str) -> None:
+        target = (STATIC_DIR / unquote(rel)).resolve()
+        root = STATIC_DIR.resolve()
+        ctype = STATIC_TYPES.get(target.suffix.lower())
+        if root not in target.parents or ctype is None or not target.is_file():
+            self._json(404, {"error": "not found"})
+            return
+        self._send(200, target.read_bytes(), ctype, cache="public, max-age=86400")
+
     def log_message(self, fmt: str, *args) -> None:  # quieter logs
         sys.stderr.write("[http] %s\n" % (fmt % args))
 
@@ -299,9 +359,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         path = self.path.split("?", 1)[0].rstrip("/") or "/"
         if path in ("/", "/index.html"):
-            self._send(200, self.index_html, "text/html; charset=utf-8")
+            # read on every request so edits to index.html show up on refresh
+            self._send(200, self.index_path.read_bytes(), "text/html; charset=utf-8")
+        elif path.startswith("/static/"):
+            self._static(path[len("/static/"):])
         elif path == "/api/prompts":
-            self._json(200, {"prompts": self.prompts, "groups": self.groups})
+            # re-read on every request: edit prompts.json, refresh the page
+            try:
+                items, groups = load_prompts(self.prompts_path)
+            except (ValueError, OSError) as exc:  # includes JSONDecodeError
+                self._json(500, {"error": f"prompts.json: {exc}"})
+                return
+            self._json(200, {"items": items, "groups": groups})
         elif path == "/api/stats":
             self._json(200, self.collector.stats())
         elif path == "/api/health":
@@ -343,12 +412,15 @@ class Handler(BaseHTTPRequestHandler):
 def build_server(args: argparse.Namespace) -> ThreadingHTTPServer:
     out_dir = Path(args.out).resolve()
     collector = Collector(out_dir)
-    prompts, groups = load_prompts(SCRIPT_DIR / "prompts.json")
+    prompts_path = SCRIPT_DIR / "prompts.json"
+    prompts, groups = load_prompts(prompts_path)  # fail early on a broken file
 
     Handler.collector = collector
-    Handler.prompts = prompts
-    Handler.groups = groups
-    Handler.index_html = (SCRIPT_DIR / "index.html").read_bytes()
+    Handler.prompts_path = prompts_path
+    Handler.index_path = SCRIPT_DIR / "index.html"
+    if not (STATIC_DIR / "katex" / "katex.min.js").is_file():
+        print("[warn] static/katex/ is missing: prompts will be shown as raw "
+              "text instead of rendered LaTeX")
 
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.daemon_threads = True
@@ -361,9 +433,8 @@ def build_server(args: argparse.Namespace) -> ThreadingHTTPServer:
         ip = lan_ip()
         if ip:
             print(f"  on the LAN:  http://{ip}:{args.port}/   (e.g. from an e-ink tablet)")
-    print(f"  prompts:     {len(prompts)} in {SCRIPT_DIR / 'prompts.json'}"
-          f"  ({len(groups)} groups)" if groups else
-          f"  prompts:     {len(prompts)} in {SCRIPT_DIR / 'prompts.json'}")
+    print(f"  prompts:     {len(prompts)} in {prompts_path}"
+          + (f"  ({len(groups)} groups)" if groups else ""))
     print(f"  samples to:  {out_dir}")
     print("  keys:        Enter = done   R = retry   S = skip   Ctrl+Z = undo stroke")
     print("  stop:        Ctrl+C")

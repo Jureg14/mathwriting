@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>E-ink sample collector</title>
+<link rel="stylesheet" href="/static/katex/katex.min.css">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/static/katex/fonts/KaTeX_Main-Regular.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/static/katex/fonts/KaTeX_Math-Italic.woff2">
 <style>
   :root {
     --ink: #16181d;
@@ -51,17 +54,38 @@
     padding: 2px 10px;
     border-radius: 999px;
   }
-  #promptText {
-    font-family: ui-monospace, "Cascadia Code", Consolas, "JetBrains Mono", Menlo, monospace;
-    font-size: clamp(34px, 11vmin, 110px);
-    font-weight: 600;
+  #promptBox {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  #promptMath {
+    max-width: 100%;
     text-align: center;
+    user-select: none;
     line-height: 1.15;
+  }
+  #promptMath .katex-display { margin: 0; }
+  #promptMath .katex { color: var(--ink); }
+  #promptMath.plain {          /* fallback when KaTeX is unavailable / fails */
+    font-family: ui-monospace, "Cascadia Code", Consolas, "JetBrains Mono", Menlo, monospace;
+    font-weight: 600;
     white-space: pre-wrap;
     word-break: break-all;
-    user-select: none;
+  }
+  #rawLabel {
+    font-family: ui-monospace, "Cascadia Code", Consolas, "JetBrains Mono", Menlo, monospace;
+    font-size: 12.5px;
+    color: var(--muted);
     max-width: 100%;
-    min-height: 1.15em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: all;
   }
   #stats {
     font-size: 12.5px;
@@ -108,6 +132,16 @@
   }
   #status.err { color: var(--err); font-weight: 600; }
   #status.ok  { color: var(--ok);  font-weight: 600; }
+  #groupSel {
+    font: inherit;
+    font-size: 13px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    max-width: 38vw;
+  }
   #buttons { display: flex; gap: 6px; }
   button {
     font: inherit;
@@ -141,7 +175,8 @@
 
   <header id="promptPane">
     <div id="groupTag" hidden>group</div>
-    <div id="promptText">&nbsp;</div>
+    <div id="promptBox"><div id="promptMath">&nbsp;</div></div>
+    <div id="rawLabel" title="Exact label that will be saved with the ink"></div>
     <div id="stats">loading prompts&hellip;</div>
   </header>
 
@@ -150,8 +185,10 @@
       <canvas id="board"></canvas>
     </div>
     <footer id="toolbar">
+      <select id="groupSel" title="Practise only one group of prompts" hidden></select>
       <span id="status">Ready. Write the prompt below, then press Enter.</span>
       <div id="buttons">
+        <button id="btnUndo" title="Remove the last stroke">Undo<span class="key">Ctrl+Z</span></button>
         <button id="btnRetry" title="Erase the whiteboard, keep this prompt">Retry<span class="key">R</span></button>
         <button id="btnSkip" title="Ignore the whiteboard, next prompt">Skip<span class="key">S</span></button>
         <button id="btnDone" title="Save this sample">Done<span class="key">Enter</span></button>
@@ -161,6 +198,7 @@
 
 </div>
 
+<script src="/static/katex/katex.min.js"></script>
 <script>
 "use strict";
 
@@ -170,7 +208,8 @@ const canvas = $("board"), ctx = canvas.getContext("2d");
 const wrap = $("canvasWrap");
 
 const state = {
-  prompts: [], groups: [], idx: 0,
+  items: [], groups: [], queue: [], idx: 0,   // queue = items in the order shown
+  lastGroup: "",
   strokes: [],            // data space: [{x,y,t,p}, ...] per stroke
   drawing: null,          // active pointer info
   t0: null,               // performance.timeStamp of first stroke (ms)
@@ -184,14 +223,9 @@ const state = {
   maxPressure: 0,
 };
 const INK = "#16181d";
+const KATEX_OPTS = { displayMode: true, throwOnError: true, strict: "error", trust: false };
 
 // ------------------------------------------------------------- utilities ---
-function groupOf(i) {
-  for (const g of state.groups)
-    if (i >= g.start && i < g.start + g.count) return g.name;
-  return null;
-}
-
 function status(msg, cls) {
   const el = $("status");
   el.textContent = msg;
@@ -208,16 +242,74 @@ function fmtStats() {
   return parts.join(" &middot; ") + " &nbsp;|&nbsp; Enter done &middot; R retry &middot; S skip &middot; Ctrl+Z undo";
 }
 
-function currentPrompt() { return state.prompts[state.idx] ?? null; }
+function currentItem() { return state.queue[state.idx] ?? null; }
+function currentPrompt() { const it = currentItem(); return it ? it.label : null; }
+
+// Draw the prompt as LaTeX (KaTeX). Falls back to the raw label as plain text
+// if KaTeX is missing or cannot parse the prompt, so a prompt is never blank.
+function renderPrompt(it) {
+  const el = $("promptMath");
+  el.textContent = "";
+  el.classList.remove("plain");
+  let ok = false;
+  if (it && window.katex) {
+    try { katex.render(it.display, el, KATEX_OPTS); ok = true; }
+    catch (err) { console.warn("KaTeX could not render", it.display, err.message); }
+  }
+  if (!ok) {
+    el.classList.add("plain");
+    el.textContent = it ? it.display : "(no prompts)";
+  }
+  fitPrompt();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitPrompt);
+  return ok;
+}
+
+// Largest font size at which the prompt still fits the prompt box.
+function fitPrompt() {
+  const box = $("promptBox"), el = $("promptMath");
+  let size = Math.max(24, Math.min(box.clientHeight * 0.62, box.clientWidth * 0.30, 150));
+  el.style.fontSize = size + "px";
+  let guard = 40;
+  while (guard-- > 0 && size > 14 &&
+         (el.scrollWidth > box.clientWidth + 1 || el.scrollHeight > box.clientHeight + 1)) {
+    size *= 0.92;
+    el.style.fontSize = size + "px";
+  }
+}
 
 function showPrompt() {
-  const p = currentPrompt();
-  $("promptText").textContent = p ?? "(no prompts)";
-  const g = groupOf(state.idx);
+  const it = currentItem();
+  renderPrompt(it);
+  $("rawLabel").textContent = it ? it.label : "";
   const tag = $("groupTag");
-  tag.hidden = !g;
-  tag.textContent = g || "";
+  tag.hidden = !(it && it.group);
+  tag.textContent = it && it.group ? it.group : "";
   $("stats").innerHTML = fmtStats();
+}
+
+// Order the prompts: only the chosen group, least-collected first, ties shuffled.
+function buildQueue() {
+  const sel = $("groupSel").value;
+  const pool = state.items.filter((it) => !sel || it.group === sel);
+  for (let i = pool.length - 1; i > 0; i--) {         // Fisher-Yates
+    const k = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[k]] = [pool[k], pool[i]];
+  }
+  pool.sort((a, b) => (state.perLabel[a.label] || 0) - (state.perLabel[b.label] || 0));
+  state.queue = pool;
+  state.idx = 0;
+}
+
+// List prompts that do not parse as LaTeX (typos in prompts.json).
+function validatePrompts() {
+  if (!window.katex) return [];
+  const bad = [];
+  for (const it of state.items) {
+    try { katex.renderToString(it.display, KATEX_OPTS); }
+    catch (err) { bad.push({ label: it.label, error: err.message.split("\n")[0] }); }
+  }
+  return bad;
 }
 
 // ----------------------------------------------------------------- board ---
@@ -302,6 +394,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (state.drawing) return;                    // one pointer at a time
   if (e.pointerType === "mouse" && e.button !== 0) return;
   e.preventDefault();
+  if (document.activeElement && document.activeElement.tagName === "SELECT") document.activeElement.blur();
   canvas.setPointerCapture(e.pointerId);
   beginSampleIfNeeded();
   if (state.t0 === null) state.t0 = e.timeStamp;
@@ -359,17 +452,28 @@ function retry() {
 }
 
 function nextPrompt() {
-  state.idx = (state.idx + 1) % state.prompts.length;
+  if (!state.queue.length) return;
+  state.idx = (state.idx + 1) % state.queue.length;
   showPrompt();
+}
+
+function undoStroke() {
+  if (state.drawing || !state.strokes.length) return;
+  state.strokes.pop();
+  if (!state.strokes.length) clearBoard(); else redraw();
+  status("Last stroke removed.");
 }
 
 async function saveSample() {
   if (!state.strokes.length) { status("Nothing written yet.", "err"); return; }
-  const label = currentPrompt();
+  const it = currentItem();
+  if (!it) { status("No prompt loaded.", "err"); return; }
+  const label = it.label;
   const duration = state.t0 === null ? 0 : performance.now() - state.t0;
   const payload = {
     label,
-    prompt_index: state.idx,
+    prompt_index: it.index,       // position in prompts.json
+    group: it.group,
     strokes: state.strokes,
     canvas: { width: state.boardW || cssSize().w, height: state.boardH || cssSize().h },
     device: {
@@ -405,14 +509,9 @@ async function saveSample() {
 
 // ----------------------------------------------------------------- keys ---
 window.addEventListener("keydown", (e) => {
+  if (e.target && e.target.tagName === "SELECT") return;   // let the dropdown work
   if (e.ctrlKey || e.metaKey) {
-    if (e.key.toLowerCase() === "z") {
-      e.preventDefault();
-      if (state.drawing) return;
-      state.strokes.pop();
-      if (!state.strokes.length) clearBoard(); else redraw();
-      status("Last stroke removed.");
-    }
+    if (e.key.toLowerCase() === "z") { e.preventDefault(); undoStroke(); }
     return;
   }
   if (e.key === "Enter") { e.preventDefault(); saveSample(); }
@@ -423,6 +522,18 @@ window.addEventListener("keydown", (e) => {
 $("btnDone").addEventListener("click", (e) => { saveSample(); e.currentTarget.blur(); });
 $("btnRetry").addEventListener("click", (e) => { retry(); e.currentTarget.blur(); });
 $("btnSkip").addEventListener("click", (e) => { skip(); e.currentTarget.blur(); });
+$("btnUndo").addEventListener("click", (e) => { undoStroke(); e.currentTarget.blur(); });
+$("groupSel").addEventListener("change", (e) => {
+  if (state.strokes.length && !confirm("Discard the ink on the whiteboard?")) {
+    e.currentTarget.value = state.lastGroup; return;
+  }
+  state.lastGroup = e.currentTarget.value;
+  clearBoard();
+  buildQueue();
+  showPrompt();
+  status(`Showing ${state.queue.length} prompt(s)` + (e.currentTarget.value ? ` from "${e.currentTarget.value}".` : "."));
+  e.currentTarget.blur();
+});
 
 function skip() {
   clearBoard();
@@ -438,43 +549,50 @@ window.addEventListener("beforeunload", (e) => {
 });
 
 new ResizeObserver(resizeCanvas).observe(wrap);
+new ResizeObserver(() => { if (state.items.length) fitPrompt(); }).observe($("promptBox"));
 
 // ------------------------------------------------------------------ boot ---
 (async function boot() {
   resizeCanvas();
   try {
     const [pr, st] = await Promise.all([
-      fetch("/api/prompts").then((r) => r.json()),
+      fetch("/api/prompts").then(async (r) => {
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || r.statusText);
+        return j;
+      }),
       fetch("/api/stats").then((r) => r.json()).catch(() => null),
     ]);
-    state.prompts = pr.prompts || [];
+    state.items = pr.items || [];
     state.groups = pr.groups || [];
     state.diskTotal = st ? st.total : null;
     state.perLabel = st ? st.per_label || {} : {};
-    // shuffle once per session so coverage spreads over the list;
-    // with groups, shuffle inside each group to keep the tags correct
-    const shuffleInPlace = (arr) => {
-      for (let i = arr.length - 1; i > 0; i--) {
-        const k = Math.floor(Math.random() * (i + 1));
-        [arr[i], arr[k]] = [arr[k], arr[i]];
-      }
-    };
-    if (state.groups.length) {
-      for (const g of state.groups) {
-        const seg = state.prompts.slice(g.start, g.start + g.count);
-        shuffleInPlace(seg);
-        state.prompts.splice(g.start, seg.length, ...seg);
-      }
-    } else {
-      shuffleInPlace(state.prompts);
+
+    const sel = $("groupSel");
+    if (state.groups.length > 1) {
+      sel.hidden = false;
+      sel.innerHTML = '<option value="">All groups</option>' +
+        state.groups.map((g) => `<option value="${g}">${g}</option>`).join("");
     }
+    buildQueue();
     showPrompt();
-    status(state.diskTotal !== null
-      ? `Ready. ${state.diskTotal} sample(s) already collected.`
-      : "Ready. Write the prompt below, then press Enter.");
+
+    const bad = validatePrompts();
+    if (!window.katex) {
+      status("KaTeX did not load: prompts are shown as raw text (is static/katex/ present?).", "err");
+    } else if (bad.length) {
+      console.warn("Prompts that do not render as LaTeX:", bad);
+      status(`${bad.length} prompt(s) in prompts.json do not render as LaTeX, e.g. ` +
+             `${bad[0].label} (${bad[0].error}). See the browser console.`, "err");
+    } else {
+      status(state.diskTotal !== null
+        ? `Ready. ${state.diskTotal} sample(s) already collected.`
+        : "Ready. Write the prompt below, then press Enter.");
+    }
   } catch (err) {
-    $("promptText").textContent = "No prompts";
-    status(`Cannot load prompts (${err.message}). Start the server with: python collector.py`, "err");
+    $("promptMath").classList.add("plain");
+    $("promptMath").textContent = "No prompts";
+    status(`Cannot load prompts (${err.message}). Is "python collector.py" running?`, "err");
   }
 })();
 </script>

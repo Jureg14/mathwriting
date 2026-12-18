@@ -23,6 +23,7 @@ from xml.sax.saxutils import escape
 
 INKML_TEMPLATE = """<ink xmlns="http://www.w3.org/2003/InkML">
   <annotation type="label">{label}</annotation>
+  <annotation type="normalizedLabel">{normalized}</annotation>
   <annotation type="splitTagOriginal">collected</annotation>
   <annotation type="inkCreationMethod">human</annotation>
   <annotation type="sampleId">{sid}</annotation>
@@ -42,6 +43,9 @@ def sample_to_inkml(rec: dict) -> str:
         traces.append(f'  <trace id="{i}">{escape(pts)}</trace>\n')
     return INKML_TEMPLATE.format(
         label=escape(rec.get("label", "")),
+        # The prompts are already written in MathWriting's canonical notation,
+        # so the normalized label equals the label.
+        normalized=escape(rec.get("label", "")),
         sid=escape(rec.get("id", "")),
         traces="".join(traces),
     )

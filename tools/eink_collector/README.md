@@ -23,18 +23,23 @@ all work. Mouse and touch also work.
 
 ## How the page works
 
-- **Top third**: the current prompt (monospace, MathWriting ground-truth
-  notation, e.g. `x^{2}`, `\frac{a}{b}`, `sqrt(2)`), the group tag, and a
-  status line (`N this session · M on disk · K for this prompt`).
+- **Top third**: the current prompt **rendered as LaTeX** (KaTeX, bundled in
+  `static/katex/`, works offline), the group tag, the exact raw label that will
+  be saved (small monospace, e.g. `\Theta`), and a status line
+  (`N this session · M on disk · K for this prompt`). The rendered size
+  adapts so tall expressions such as `\sum_{i=1}^{n}` always fit.
 - **Bottom two thirds**: the whiteboard. Write the prompt with the pen.
 - **Buttons**: `Done` (saves the pair), `Retry` (erases the whiteboard, keeps
-  the prompt), `Skip` (next prompt, saves nothing).
+  the prompt), `Skip` (next prompt, saves nothing), `Undo` (removes the last
+  stroke — handy on a tablet without a keyboard).
 - **Keys**: `Enter` = Done, `R` = Retry, `S` = Skip, `Ctrl+Z` = remove last
   stroke.
-- Prompts are shuffled within their groups once per page load and cycle
-  forever, so you can keep writing and coverage spreads across the list.
-  Writing multiple variants of the same prompt is encouraged — the stats line
-  shows how many samples each prompt already has.
+- **Group dropdown** (bottom left): practise only one group, e.g. just `greek`.
+- Prompts are ordered **least-collected first** (ties shuffled) every time the
+  page loads, so each session automatically fills the gaps left by earlier
+  ones instead of restarting at the digits. Writing multiple variants of the
+  same prompt is encouraged — the stats line shows how many samples each prompt
+  already has.
 
 ## Editing the prompt list
 
@@ -50,9 +55,29 @@ object of named groups:
 ```
 
 Use the same notation as the MathWriting ground truth (`\pi`, `^{2}`, `_{i}`,
-`\frac{}{}`, `sqrt(...)`) so the saved labels are directly usable as CTC
-targets. The shipped default has 151 prompts in 6 groups
+`\frac{}{}`) so the saved labels are directly usable as CTC targets. The
+shipped default has 151 prompts in 6 groups
 (digits / lowercase / uppercase / greek / operators / expressions).
+
+The label is what gets saved; the page renders it as LaTeX **exactly as
+written**, so `\sqrt{2}` shows a radical and `\sin(x)` the upright function
+name, while a plain `sin(x)` would show the italic letters `s i n`. Write
+functions and roots as LaTeX commands (`\sin`, `\log`, `\sqrt{...}`), like
+MathWriting does. Mind the spaces: `a\neqb` is not valid LaTeX (it reads `\neqb`), write
+`a\neq b`.
+
+Some labels are valid ground truth but not valid LaTeX on their own (`{`, `}`,
+`%`, `^`, `_`, `~`). For those the page automatically draws an escaped version
+while still saving the label as written. To control what is drawn for any
+prompt, use the object form:
+
+```json
+{"label": "{", "display": "\\{"}
+```
+
+If a prompt in `prompts.json` cannot be parsed as LaTeX, the page tells you in
+the status line on load (details in the browser console) and shows the raw
+text instead of a blank prompt.
 
 ## Where the data goes and its format
 
@@ -71,6 +96,7 @@ Each JSON file:
   "id": "20261219_153012_123_00001_3+4=7",
   "label": "3+4=7",
   "prompt_index": 42,
+  "group": "expressions",
   "strokes": [[{"x": 120.5, "y": 88.2, "t": 0.0, "p": 0.35}, ...], ...],
   "canvas": {"width": 1280.0, "height": 640.0},
   "device": {"pointer_type": "pen", "max_pressure": 0.8, "dpr": 2.0, "user_agent": "..."},
@@ -83,6 +109,8 @@ Each JSON file:
 
 Notes:
 
+- `prompt_index` is the position of the prompt in `prompts.json` (stable
+  across sessions); `group` is its group name (`null` for a flat list).
 - `x`, `y` are board coordinates in CSS pixels (y grows downward); `t` is in
   ms from the first stroke of the sample; `p` is the raw pointer pressure
   (0 for devices without pressure, e.g. mouse gives 0.5).
@@ -98,8 +126,8 @@ python export_inkml.py --src collected_samples --dst collected_samples/inkml
 ```
 
 Writes one `<id>.inkml` per sample using the exact trace format of the
-MathWriting dataset (`X Y T` points, `<annotation type="label">` with the
-prompt), so your existing data pipeline (`*.inkml` globbing, dataset root
+MathWriting dataset (`X Y T` points, `<annotation type="label">` and
+`<annotation type="normalizedLabel">` with the prompt), so your existing data pipeline (`*.inkml` globbing, dataset root
 layout) can ingest a collected split directly, e.g. as
 `data/mathwriting-eink/collected/*.inkml`.
 
@@ -135,4 +163,7 @@ Samples saved this way are real e-ink-domain data. Use the `device` field in
 - **Accidental refresh with unsaved ink** — the browser asks to confirm
   leaving; save with Enter before reloading.
 - **Prompt list looks stale** — refresh the page; the server re-reads
-  `prompts.json` on every load.
+  `prompts.json` on every load. If the file has a JSON typo, the page shows the
+  parser's error instead of the old list.
+- **Prompts appear as raw text (`\Theta`) instead of symbols** — the
+  `static/katex/` folder is missing or was not copied next to `collector.py`.
