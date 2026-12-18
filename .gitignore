@@ -1,2 +1,64 @@
-.venv
-.mathwriting_ctc.egg-info
+# ============================================================
+# mathwriting_ctc — what NOT to commit
+# Layout comes from mathwriting_ctc/paths.py (local platform):
+#   ./data/         dataset archive + extraction + feature cache
+#   ./runs/<mode>/  checkpoints, logs, artifacts, hf_release
+# Everything below is regenerable — nothing here is source.
+# (NOTE: .gitignore has no inline comments — keep "#" on its own line)
+# ============================================================
+
+# --- Python bytecode / caches ---------------------------------
+__pycache__/
+*.py[cod]
+# no leading dot! the old ".mathwriting_ctc.egg-info" never matched
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Virtual environments -------------------------------------
+.venv/
+venv/
+env/
+
+# --- Dataset + preprocessing cache (paths.py: data_dir) -------
+# data/ itself stays committable (notes, .gitkeep, ...); its auto-generated
+# contents are ignored individually:
+#   cache/                      preprocessed feature cache (.npy + .meta.json)
+#   mathwriting-2024-excerpt/   extracted dataset, smoke mode (cfg.dataset_name)
+#   mathwriting-2024/           extracted dataset, --mode full (2.9 GB!)
+#   mathwriting_data.tgz        covered by the *.tgz safety net below
+mathwriting_ctc/data/cache
+mathwriting_ctc/data/mathwriting-2024/
+mathwriting_ctc/data/mathwriting-2024-excerpt
+# safety net if the dataset is ever extracted outside ./data :
+*.inkml
+*.tgz
+*.npy
+*.npz
+
+# --- Training / eval run outputs (paths.py: run dir) ----------
+# checkpoints/*.pt, logs/, artifacts/, hf_release/
+mathwriting_ctc/runs
+# safety net for stray model binaries anywhere in the tree :
+*.pt
+*.onnx
+# parity fixture dumps (runs/<mode>/artifacts/parity/)
+*.f32
+*.f64
+
+# --- Notebooks -------------------------------------------------
+.ipynb_checkpoints/
+
+# --- Logs ------------------------------------------------------
+*.log
+
+# --- OS / editor noise -----------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/ 
