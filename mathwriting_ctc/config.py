@@ -197,6 +197,21 @@ class Config:
             values[key] = coerce(key, raw)
         return cls(**values).with_batching(n_gpu)
 
+    @classmethod
+    def from_checkpoint_dict(cls, d: dict) -> tuple[Config, list[str]]:
+        """Config from a checkpoint's stored config dict — for EVALUATION only.
+
+        Accepts both the v2 payload (`cfg.to_dict()`) and the monolith's
+        `{k: getattr(CFG, k) for k in dir(CFG) if k.isupper()}` dump: same legacy
+        spellings by design, so old checkpoints score under their own preprocessing
+        and model shape (HZ, MAX_POINTS, D_MODEL, ...). Unknown keys are skipped and
+        returned so the caller can show them; derived fields are re-derived for one
+        device. Raises ConfigError (e.g. FEATURES_V2 != 8) exactly like build().
+        """
+        unknown = sorted(k for k in d if k not in _NAMES)
+        vals = {k: coerce(k, d[k]) for k in d if k in _NAMES and k not in DERIVED}
+        return cls(**vals).with_batching(1), unknown
+
 
 _HINTS = get_type_hints(Config)
 _NAMES = {f.name for f in fields(Config)}

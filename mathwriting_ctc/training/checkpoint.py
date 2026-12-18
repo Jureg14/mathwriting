@@ -67,6 +67,39 @@ def load_best_weights(model, ckpt_dir: Path):
     return model
 
 
+def load_for_inference(path: Path) -> dict:
+    """Load ANY checkpoint — v2 or monolith — for EVALUATION only.
+
+    Unlike `try_resume` (which refuses monolith files because their optimizer /
+    schedule state cannot resume safely), scoring needs just three things: the
+    model weights, the vocab and the config the weights were trained under. Both
+    checkpoint generations carry exactly those under the same keys.
+
+    Returns a dict: {schema, model (state dict), vocab (list[str]), config (raw
+    dict), source ('v2'|'monolith'), epoch, cer, warnings}. Raises with a clear
+    message when the file is not a checkpoint at all or the vocab is malformed.
+    """
+    path = Path(path)
+    ck = torch.load(path, map_location="cpu", weights_only=False)
+    if not isinstance(ck, dict) or not isinstance(ck.get("model"), dict):
+        raise RuntimeError(f"{path} is not a checkpoint this package understands "
+                           "(no 'model' state dict inside)")
+    warnings: list[str] = []
+    vocab = ck.get("vocab")
+    if not isinstance(vocab, list) or not vocab or vocab[0] != "<blank>":
+        raise RuntimeError(f"{path}: the stored vocab is missing or malformed "
+                           "(expected a token list with '<blank>' at id 0)")
+    if ck.get("schema") == SCHEMA:
+        source = "v2"
+    else:
+        source = "monolith"
+        warnings.append("no v2 schema marker — treating as a monolith (notebook-era) "
+                        "checkpoint; loaded for scoring only")
+    return {"schema": ck.get("schema"), "model": ck["model"], "vocab": vocab,
+            "config": ck.get("config") or {}, "source": source,
+            "epoch": ck.get("epoch"), "cer": ck.get("cer"), "warnings": warnings}
+
+
 # --------------------------------------------------------------------------- snapshots
 def snapshot_files(ckpt_dir: Path) -> list[Path]:
     return sorted(Path(ckpt_dir).glob(SNAP_GLOB))

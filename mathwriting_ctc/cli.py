@@ -33,6 +33,7 @@ STAGES: dict[str, int | None] = {
     "report": None,
     "release": None,
     "smoke": None,
+    "scorecard": None,
 }
 ORDER = ["data", "train", "eval", "export", "parity", "report", "release"]
 
@@ -89,6 +90,20 @@ def build_parser() -> argparse.ArgumentParser:
         if stage == "parity":
             sp.add_argument("--synthetic-only", action="store_true",
                             help="skip the model-derived fixtures (no checkpoint needed)")
+        if stage == "scorecard":
+            sp.add_argument("--ckpt", type=Path,
+                            help="checkpoint to score (default: <run-dir>/checkpoints/ckpt_best.pt; "
+                                 "old notebook-era checkpoints are loaded for scoring too)")
+            sp.add_argument("--split", default="test", choices=("test", "valid"))
+            sp.add_argument("--n", type=int, help="subset size (default: ONNX_EVAL_N, capped by split; "
+                                                  "same seed as the eval stage so caches are shared)")
+            sp.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
+            sp.add_argument("--sources", default="auto",
+                            help="comma list: pytorch,onnx_fp32,onnx_int8 or 'auto' (onnx exported "
+                                 "on the fly when missing)")
+            sp.add_argument("--decoders", default="greedy,beam", help="comma list: greedy,beam")
+            sp.add_argument("--top-pairs", type=int, default=20)
+            sp.add_argument("--out", type=Path, help="scorecard.json path (default <log-dir>/scorecard.json)")
 
 
     return p
@@ -192,6 +207,14 @@ def _stage_smoke(cfg, paths, notes, args) -> int:
         print(f"note: {n}")
     return smoke_stage.run(cfg, paths, args)
 
+def _stage_scorecard(cfg, paths, notes, args) -> int:
+    from .stages import scorecard as scorecard_stage
+    for n in notes:
+        print(f"note: {n}")
+    args.sources = [s.strip() for s in args.sources.split(",")]
+    args.decoders = [d.strip() for d in args.decoders.split(",")]
+    return scorecard_stage.run(cfg, paths, args)
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
@@ -212,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
     handler = {"preflight": _stage_preflight, "config": _stage_config, "data": _stage_data,
            "train": _stage_train, "export": _stage_export, "parity": _stage_parity,
            "eval": _stage_eval, "report": _stage_report, "release": _stage_release,
-           "smoke": _stage_smoke}[args.stage]
+           "smoke": _stage_smoke, "scorecard": _stage_scorecard}[args.stage]
     try:
         return handler(cfg, paths, notes, args)
     except Exception as e:                                       # noqa: BLE001

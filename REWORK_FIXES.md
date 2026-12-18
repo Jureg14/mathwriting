@@ -122,14 +122,77 @@ E731 lambdas, B905 zip-strict) are documented as deliberate in `pyproject.toml`
 instead of churning 240 ported lines; `decode.py` B023 (intentional per-frame closure)
 and the torch-test E402s have per-file ignores.
 
+## F. Repo hygiene: .gitignore
+
+The old `.gitignore` had two problems, both visible after a local smoke run fills the
+tree with generated files:
+
+- `.mathwriting_ctc.egg-info` (leading dot) never matched the real
+  `mathwriting_ctc.egg-info/` directory — and those 6 build-artifact files were already
+  committed; they are now untracked (`git rm -r --cached`).
+- Two gitignore gotchas to know for the future: there are **no inline comments** in
+  gitignore (a trailing `# note` silently becomes part of the pattern — first draft of
+  the new file broke `runs/`, `data/` and `*.egg-info/` exactly that way), and bare
+  `data/` matches **any** directory named `data`, including the `mathwriting_ctc/data/`
+  source package — output dirs are anchored as `/data/` and `/runs/`.
+
+The new file ignores the local-layout outputs from `paths.py`: `/data/cache/` and both
+extracted-dataset dirs (`/data/mathwriting-2024-excerpt/` for smoke, `/data/mathwriting-2024/`
+for full mode — the name comes from `cfg.dataset_name`), with the archive caught by
+`*.tgz`; `/runs/<mode>/` = checkpoints, logs, artifacts, `hf_release`. `data/` itself
+stays committable (notes, `.gitkeep`, ...) — only its auto-generated contents are
+ignored. Plus extension safety nets for the regenerable binaries
+(`*.inkml *.tgz *.npy *.npz *.pt *.onnx *.f32 *.f64 *.log`), Python clutter
+(`__pycache__ *.py[cod] *.egg-info/ caches venvs`) and notebook/OS noise.
+Deliberately **not** ignored: `*.json`, `*.jsonl`, `*.csv`, `*.js`, `*.png` — every
+generated one of those lives under the already-ignored `data/` subdirs or `/runs/`, and a
+blanket rule would eventually swallow a hand-written config. Verified with
+`git ls-files -i -c --exclude-standard` (empty: no tracked file is shadowed) and
+`git check-ignore` over every file type the smoke run emits.
+
+## G. Baseline scorecard stage (`scorecard`)
+
+New stage answering "where is the model weak, and is it the model or the plumbing":
+
+    python -m mathwriting_ctc scorecard [--ckpt PATH] [--split test] [--n 1000]
+                                        [--device cpu] [--sources auto] [--decoders greedy,beam]
+
+- **Variant matrix**: {pytorch, onnx_fp32, onnx_int8} x {greedy, beam+stack} — CER, exact,
+  sub/del/ins composition, balanced %, decode latency.
+- **Cut (a)** top-20 confusion pairs per distinct hypothesis set (`align_ops` aggregation;
+  deletions shown as `ref -> Ø`, insertions as `Ø -> hyp`) + the **structural edit share**
+  (fraction of edits touching `{ } ^ _ \frac \sqrt & \\` — the mis-nesting signal).
+- **Cut (b)** CER by expression class decided from the reference (matrix > fraction >
+  sqrt > sup_sub > braced > simple) and by token-length bucket (`tok_bucket`, same bins
+  as the report stage).
+- **Cut (c)** verdicts: fp32->int8 delta per decoder (**> 0.5 CER pts = quantisation
+  problem, not modelling**) and greedy->beam effect per source (with a hint to check
+  `blank_thresh`/`stack_pen` when beam *hurts*).
+
+Offline/CPU by default (`--device cpu`): logit caches under
+`logs/onnx_eval_cache/` use the same seed (42+7) and subset scheme as the eval stage,
+so a scorecard run after `eval` performs **zero forward passes**. ONNX files are
+located in artifacts/checkpoints/release; when absent they are exported on the fly.
+
+**Old notebook checkpoints are scoreable**: `training.checkpoint.load_for_inference`
+accepts monolith payloads (no schema marker) for evaluation only — the refusal in
+`try_resume` still stands for *resuming*. `Config.from_checkpoint_dict` maps the
+monolith's uppercase-attr dump onto the current Config (unknown keys skipped and
+reported; decode knobs fall back to the shipped defaults; `FEATURES_V2 != 8` fails
+loudly). The model is always scored under ITS OWN stored preprocessing params
+(HZ/MAX_POINTS/...), not the CLI mode's — cache tags therefore resolve correctly.
+Outputs: `logs/scorecard.json` + `logs/scorecard.md`. Covered by
+`tests/test_scorecard.py` (16 tests, including a monolith-shaped checkpoint fixture).
+
 ## How this was validated
 
 ```
 ruff check .                                        # All checks passed
-pytest                                              # 110 passed
+pytest                                              # 126 passed (110 + 16 scorecard)
 pytest mathwriting_ctc/training/tests/              # 49 passed
 python tools/extract_js.py --legacy ... --src src --check   # byte-identical to monolith
 python -m mathwriting_ctc smoke                     # SMOKE OK — all 8 stages, parity PASS
+python -m mathwriting_ctc scorecard --mode smoke    # offline CPU, logit caches hit, all cuts
 python tools/golden_master.py capture --run-dir runs/smoke --out golden/smoke.json
 python tools/golden_master.py compare --run-dir runs/smoke --golden golden/smoke.json   # 0 mismatches
 ```

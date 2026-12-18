@@ -33,12 +33,14 @@ preflight -> data -> train -> export -> parity -> eval -> report -> release
 | `eval` | GPU | full valid/test passes, decoder A/B, pytorch/fp32/int8 × greedy/beam — writes JSONLs |
 | `report` | CPU | error analysis, mining, metrics.json, figures — rebuilt entirely from disk |
 | `release` | CPU+node | hash-verified copies into `hf_release/`, parity gate, model card |
+| `scorecard` | CPU | baseline-weakness cuts on ANY checkpoint (v2 or old notebook ckpt): confusion pairs, CER by expression class, fp32->int8 + greedy->beam verdicts |
 | `smoke` | any | the whole pipeline on the 1.5 MB excerpt |
 
 ```bash
 python -m mathwriting_ctc smoke                                # the excerpt, end to end
 python -m mathwriting_ctc preflight --mode full                # before a Kaggle commit
 python -m mathwriting_ctc train --mode full --set MAX_EPOCHS=6
+python -m mathwriting_ctc scorecard --mode smoke               # offline CPU; add --ckpt for old checkpoints
 ```
 
 Kaggle driver: `notebooks/train_kaggle.ipynb` (pin the tag in its pip cell).
@@ -47,8 +49,9 @@ Kaggle driver: `notebooks/train_kaggle.ipynb` (pin the tag in its pip cell).
 
 - `train` resumes mid-epoch from `ckpt_last.pt` (falling back to `ckpt_prev.pt`), with the
   RNG state, accumulation alignment (`skip -= skip % accum`) and step-CSV pruning.
-- Checkpoints are **schema v2**. Monolith checkpoints are refused with an explanation —
-  clean break; delete `ckpt_*.pt` and any attached Kaggle output to start fresh.
+- Checkpoints are **schema v2**. Monolith checkpoints are refused for *resuming* with an
+  explanation — clean break; delete `ckpt_*.pt` and any attached Kaggle output to start fresh.
+  (`scorecard` is the one exception: it loads them for scoring, never for training.)
 - Recipe drift (`Config.recipe()`: LR/clip/aug/effective batch/seed/model+data shape) is
   refused unless `--set FORCE_RESUME=true`. Moving between 1↔2 GPUs is allowed by design.
 - Kaggle cross-session resume: attach the previous version's output as an input;
