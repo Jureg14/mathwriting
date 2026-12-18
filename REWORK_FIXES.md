@@ -184,6 +184,48 @@ loudly). The model is always scored under ITS OWN stored preprocessing params
 Outputs: `logs/scorecard.json` + `logs/scorecard.md`. Covered by
 `tests/test_scorecard.py` (16 tests, including a monolith-shaped checkpoint fixture).
 
+## H. Download stage: the shared-archive trap (smoke excerpt vs full dataset)
+
+**Symptom seen locally**: `python -m mathwriting_ctc data` (default `--mode full`)
+printed `note: extracted root ...\mathwriting-2024-excerpt differs from the configured
+...\mathwriting-2024`, listed 100 inkml files per split, then failed with
+`[train] no *.inkml files under ...\mathwriting-2024/train`. The `scorecard` stage
+failed the same way.
+
+**Root cause**: `paths.archive` is mode-independent by design
+(`data/mathwriting_data.tgz`, so the 2.9 GB download is shared), but
+`download_and_extract` reused ANY archive already on disk without checking WHICH
+dataset it holds. A prior `smoke` run leaves the ~MB *excerpt* tgz there; a later
+full-mode run extracted it, got `mathwriting-2024-excerpt` where `mathwriting-2024`
+was configured, printed the mismatch note and then hard-failed downstream.
+
+**Fix** (`mathwriting_ctc/data/download.py`):
+
+- `_peek_root(archive)` reads the first top-level directory name of the tgz
+  (cheap: header only; returns None for a truncated/corrupt file).
+- An existing archive is trusted only when its root matches `expected.name`;
+  otherwise it is deleted and the URL is re-fetched, with a note that names both
+  the wrong archive and the needed one.
+- If the freshly extracted root still mismatches (e.g. the upstream layout
+  changed), the stage raises a RuntimeError that says exactly what to delete and
+  that `--dataset-root` can point at the extraction instead of a `note:` that is
+  easy to miss.
+
+**Scorecard self-heal** (`stages/scorecard.py::_ensure_split_available`): the
+scorecard needs only ONE split on disk. When it is missing, the stage now runs the
+download/extract step itself (fetching the archive matching the CLI mode) instead
+of failing — so on a fresh machine
+`python -m mathwriting_ctc scorecard --ckpt ... --split test` is a one-command
+baseline. Nothing is downloaded once `dataset_root/<split>/*.inkml` exists.
+
+Covered by `tests/test_download.py` (5 tests: wrong-root archive replaced,
+matching archive reused, dataset-root short-circuit, corrupt archive re-downloaded,
+legacy `expected=None` path) and three `_ensure_split_available` tests in
+`tests/test_scorecard.py`. End-to-end replay of the failure (stale excerpt archive
++ `--mode full` scorecard, download stood in by a `file://` tgz): run 1 notes the
+mismatch, re-fetches, scores; run 2 is fully offline (split cache + logit cache
+hit).
+
 ## How this was validated
 
 ```

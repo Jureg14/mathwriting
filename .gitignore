@@ -35,6 +35,7 @@ env/
 mathwriting_ctc/data/cache
 mathwriting_ctc/data/mathwriting-2024/
 mathwriting_ctc/data/mathwriting-2024-excerpt
+tools/eink_collector/collected_samples
 # safety net if the dataset is ever extracted outside ./data :
 *.inkml
 *.tgz

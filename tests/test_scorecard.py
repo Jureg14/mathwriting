@@ -223,3 +223,44 @@ def test_bucket_breakdown_sums_to_global_cer():
         total += r["cer"] * sum(len(t) for t in members)
     assert abs(total / ref_len - token_cer(refs, hyps)) < 1e-9
     assert weighted >= 0
+
+
+# --------------------------------------------------------------------------- data self-heal
+def _scorecard_paths(root):
+    from types import SimpleNamespace
+    return SimpleNamespace(dataset_root=root)
+
+
+def test_ensure_split_available_downloads_when_split_missing(tmp_path, monkeypatch):
+    import mathwriting_ctc.data.download as dl
+    from mathwriting_ctc.stages.scorecard import _ensure_split_available
+    calls = []
+    monkeypatch.setattr(dl, "ensure_dataset",
+                        lambda cfg, p: calls.append(p.dataset_root))
+    paths = _scorecard_paths(tmp_path / "data" / "mathwriting-2024")
+    _ensure_split_available(Config.build("smoke"), paths, "test")
+    assert calls == [paths.dataset_root]
+
+
+def test_ensure_split_available_noop_when_split_on_disk(tmp_path, monkeypatch):
+    import mathwriting_ctc.data.download as dl
+    from mathwriting_ctc.stages.scorecard import _ensure_split_available
+    def no_ensure(cfg, p):
+        raise AssertionError("ensure_dataset called although the split is on disk")
+    monkeypatch.setattr(dl, "ensure_dataset", no_ensure)
+    (tmp_path / "test").mkdir()
+    (tmp_path / "test" / "a.inkml").write_text("<inkml/>", encoding="utf-8")
+    _ensure_split_available(Config.build("smoke"), _scorecard_paths(tmp_path), "test")
+
+
+def test_ensure_split_available_empty_split_dir_still_downloads(tmp_path, monkeypatch):
+    # a test/ directory without *.inkml (the failure the user hit) must NOT count
+    # as "dataset present"
+    import mathwriting_ctc.data.download as dl
+    from mathwriting_ctc.stages.scorecard import _ensure_split_available
+    calls = []
+    monkeypatch.setattr(dl, "ensure_dataset",
+                        lambda cfg, p: calls.append(p.dataset_root))
+    (tmp_path / "test").mkdir()
+    _ensure_split_available(Config.build("smoke"), _scorecard_paths(tmp_path), "test")
+    assert calls == [tmp_path]

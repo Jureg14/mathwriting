@@ -44,6 +44,22 @@ PRIMARY_ORDER = (("onnx_int8", "beam+stack"), ("pytorch", "beam+stack"),
                  ("onnx_int8", "greedy"), ("pytorch", "greedy"))
 
 
+def _ensure_split_available(cfg: Config, paths: RunPaths, split: str) -> None:
+    """The scorecard needs only ONE split on disk. When it is missing (first run on
+    a fresh machine, or a --mode switch to an extraction that isn't there), run
+    the download/extract step right here instead of failing: it fetches the
+    archive matching THIS mode (full = ~2.9 GB, one-time; smoke = the ~MB
+    excerpt), extracts it and validates the layout. A leftover archive from the
+    other mode is detected and re-fetched by download_and_extract itself."""
+    split_dir = paths.dataset_root / split
+    if split_dir.is_dir() and any(split_dir.glob("*.inkml")):
+        return
+    from ..data.download import ensure_dataset
+    print(f"[data] no *.inkml under {split_dir} — running the download/extract step "
+          f"({cfg.data_url}; one-time — later runs are fully offline)")
+    ensure_dataset(cfg, paths)
+
+
 def _find_onnx_tolerant(paths: RunPaths, name: str) -> Path | None:
     for c in (paths.artifacts_dir / name, paths.ckpt_dir / "model" / name,
               paths.release_dir / name):
@@ -110,6 +126,7 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
 
     # ---- dataset: cache hit is fully offline; a miss parses inkml from disk ------
     split = args.split
+    _ensure_split_available(cfg, paths, split)
     sd = load_split(paths.dataset_root, split, eval_cfg, paths.cache_dir,
                     limit=getattr(eval_cfg, f"{split.upper()}_LIMIT", None))
     ds = InkDataset(sd.flat, sd.labels, [encode(t, tok2id) for t in sd.labels], sd.lengths)

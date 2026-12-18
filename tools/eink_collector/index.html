@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>E-ink sample collector</title>
+<style>
+  :root {
+    --ink: #16181d;
+    --paper: #ffffff;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --accent: #4f46e5;
+    --accent-soft: #eef2ff;
+    --err: #b91c1c;
+    --ok: #047857;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+    overflow: hidden;
+  }
+  #app {
+    display: grid;
+    grid-template-rows: 1fr 2fr;
+    height: 100dvh;
+  }
+
+  /* ---- top 1/3: prompt ---- */
+  #promptPane {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 16px 8px;
+    border-bottom: 1px solid var(--line);
+    background: #fafafa;
+    min-height: 0;
+  }
+  #groupTag {
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    background: var(--accent-soft);
+    padding: 2px 10px;
+    border-radius: 999px;
+  }
+  #promptText {
+    font-family: ui-monospace, "Cascadia Code", Consolas, "JetBrains Mono", Menlo, monospace;
+    font-size: clamp(34px, 11vmin, 110px);
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.15;
+    white-space: pre-wrap;
+    word-break: break-all;
+    user-select: none;
+    max-width: 100%;
+    min-height: 1.15em;
+  }
+  #stats {
+    font-size: 12.5px;
+    color: var(--muted);
+    text-align: center;
+  }
+  #stats b { color: var(--ink); font-weight: 600; }
+
+  /* ---- bottom 2/3: whiteboard ---- */
+  #writePane {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    min-height: 0;
+  }
+  #canvasWrap {
+    position: relative;
+    min-height: 0;
+  }
+  #board {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: crosshair;
+    background: var(--paper);
+  }
+  #toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--line);
+    background: #fafafa;
+  }
+  #status {
+    flex: 1;
+    min-width: 0;
+    font-size: 12.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #status.err { color: var(--err); font-weight: 600; }
+  #status.ok  { color: var(--ok);  font-weight: 600; }
+  #buttons { display: flex; gap: 6px; }
+  button {
+    font: inherit;
+    font-size: 13px;
+    padding: 5px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  button:hover { background: #f3f4f6; }
+  button:active { transform: translateY(1px); }
+  button .key {
+    color: var(--muted);
+    font-size: 11px;
+    margin-left: 6px;
+  }
+  #btnDone {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  #btnDone:hover { background: #4338ca; }
+  #btnDone .key { color: #c7d2fe; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header id="promptPane">
+    <div id="groupTag" hidden>group</div>
+    <div id="promptText">&nbsp;</div>
+    <div id="stats">loading prompts&hellip;</div>
+  </header>
+
+  <section id="writePane">
+    <div id="canvasWrap">
+      <canvas id="board"></canvas>
+    </div>
+    <footer id="toolbar">
+      <span id="status">Ready. Write the prompt below, then press Enter.</span>
+      <div id="buttons">
+        <button id="btnRetry" title="Erase the whiteboard, keep this prompt">Retry<span class="key">R</span></button>
+        <button id="btnSkip" title="Ignore the whiteboard, next prompt">Skip<span class="key">S</span></button>
+        <button id="btnDone" title="Save this sample">Done<span class="key">Enter</span></button>
+      </div>
+    </footer>
+  </section>
+
+</div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------- state ---
+const $ = (id) => document.getElementById(id);
+const canvas = $("board"), ctx = canvas.getContext("2d");
+const wrap = $("canvasWrap");
+
+const state = {
+  prompts: [], groups: [], idx: 0,
+  strokes: [],            // data space: [{x,y,t,p}, ...] per stroke
+  drawing: null,          // active pointer info
+  t0: null,               // performance.timeStamp of first stroke (ms)
+  boardW: 0, boardH: 0,   // coordinate space of the current sample
+  sessionCount: 0,
+  diskTotal: null,
+  perLabel: {},
+  sessionId: "s-" + Math.random().toString(36).slice(2, 10),
+  justSaved: false,
+  pointerTypeSeen: "unknown",
+  maxPressure: 0,
+};
+const INK = "#16181d";
+
+// ------------------------------------------------------------- utilities ---
+function groupOf(i) {
+  for (const g of state.groups)
+    if (i >= g.start && i < g.start + g.count) return g.name;
+  return null;
+}
+
+function status(msg, cls) {
+  const el = $("status");
+  el.textContent = msg;
+  el.className = cls || "";
+}
+
+function fmtStats() {
+  const parts = [];
+  parts.push(`<b>${state.sessionCount}</b> this session`);
+  if (state.diskTotal !== null) parts.push(`<b>${state.diskTotal}</b> on disk`);
+  const label = currentPrompt();
+  if (label && state.perLabel[label] !== undefined)
+    parts.push(`<b>${state.perLabel[label]}</b> for this prompt`);
+  return parts.join(" &middot; ") + " &nbsp;|&nbsp; Enter done &middot; R retry &middot; S skip &middot; Ctrl+Z undo";
+}
+
+function currentPrompt() { return state.prompts[state.idx] ?? null; }
+
+function showPrompt() {
+  const p = currentPrompt();
+  $("promptText").textContent = p ?? "(no prompts)";
+  const g = groupOf(state.idx);
+  const tag = $("groupTag");
+  tag.hidden = !g;
+  tag.textContent = g || "";
+  $("stats").innerHTML = fmtStats();
+}
+
+// ----------------------------------------------------------------- board ---
+function cssSize() {
+  const r = wrap.getBoundingClientRect();
+  return { w: Math.max(1, r.width), h: Math.max(1, r.height) };
+}
+
+function viewScale() {
+  // maps board (data) space to current CSS pixels, display only
+  return {
+    sx: cssSize().w / (state.boardW || cssSize().w),
+    sy: cssSize().h / (state.boardH || cssSize().h),
+  };
+}
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const { w, h } = cssSize();
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  redraw();
+}
+
+function applyTransform() {
+  const dpr = window.devicePixelRatio || 1;
+  const { sx, sy } = viewScale();
+  ctx.setTransform(dpr * sx, 0, 0, dpr * sy, 0, 0);
+}
+
+function redraw() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  applyTransform();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = INK;
+  for (const stroke of state.strokes) drawStroke(stroke);
+}
+
+function drawStroke(pts) {
+  if (pts.length === 1) {           // dot
+    const { x, y, p } = pts[0];
+    ctx.beginPath();
+    ctx.arc(x, y, 1.2 + 2.4 * (p || 0.5), 0, Math.PI * 2);
+    ctx.fillStyle = INK;
+    ctx.fill();
+    return;
+  }
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const w = 1.3 + 3.2 * (pts[i].p || 0.5);
+    ctx.lineWidth = w;
+    if (i === 0) ctx.moveTo(pts[0].x, pts[0].y);
+    else ctx.lineTo(pts[i].x, pts[i].y);
+    if (i > 0) { ctx.stroke(); ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); }
+  }
+  ctx.lineWidth = 1.3 + 3.2 * (pts[pts.length - 1].p || 0.5);
+  ctx.stroke();
+}
+
+function toBoard(e) {
+  const r = canvas.getBoundingClientRect();
+  const { sx, sy } = viewScale();
+  return { x: (e.clientX - r.left) / sx, y: (e.clientY - r.top) / sy };
+}
+
+function beginSampleIfNeeded() {
+  if (state.strokes.length === 0) {
+    const { w, h } = cssSize();
+    state.boardW = w; state.boardH = h;
+    state.t0 = null;
+    state.pointerTypeSeen = "unknown";
+    state.maxPressure = 0;
+  }
+}
+
+// ------------------------------------------------------------ pointer I/O ---
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+canvas.addEventListener("pointerdown", (e) => {
+  if (state.drawing) return;                    // one pointer at a time
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  beginSampleIfNeeded();
+  if (state.t0 === null) state.t0 = e.timeStamp;
+  state.drawing = { id: e.pointerId, type: e.pointerType || "unknown" };
+  state.pointerTypeSeen = e.pointerType || "unknown";
+  addPoint(e, true);
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  if (!state.drawing || e.pointerId !== state.drawing.id) return;
+  e.preventDefault();
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  if (evs.length) for (const ev of evs) addPoint(ev, false);
+  else addPoint(e, false);
+});
+
+function endStroke(e) {
+  if (!state.drawing || e.pointerId !== state.drawing.id) return;
+  state.drawing = null;
+  state.justSaved = false;
+}
+canvas.addEventListener("pointerup", endStroke);
+canvas.addEventListener("pointercancel", endStroke);
+
+function addPoint(e, isNewStroke) {
+  const b = toBoard(e);
+  const t = state.t0 === null ? 0 : Math.max(0, e.timeStamp - state.t0);
+  const p = Math.max(0, Math.min(1, Number(e.pressure) || 0));
+  if (p > state.maxPressure) state.maxPressure = p;
+  const pt = { x: +b.x.toFixed(2), y: +b.y.toFixed(2), t: +t.toFixed(1), p: +p.toFixed(3) };
+  if (isNewStroke) {
+    state.strokes.push([pt]);
+    state.justSaved = false;
+  } else {
+    const cur = state.strokes[state.strokes.length - 1];
+    if (!cur) return;
+    const last = cur[cur.length - 1];
+    if (Math.abs(last.x - pt.x) < 0.35 && Math.abs(last.y - pt.y) < 0.35 && last.t === pt.t) return;
+    cur.push(pt);
+  }
+  drawStroke(state.strokes[state.strokes.length - 1]);
+}
+
+// ---------------------------------------------------------------- actions ---
+function clearBoard() {
+  state.strokes = [];
+  state.t0 = null;
+  state.boardW = 0; state.boardH = 0;
+  redraw();
+}
+
+function retry() {
+  clearBoard();
+  status("Whiteboard erased.");
+}
+
+function nextPrompt() {
+  state.idx = (state.idx + 1) % state.prompts.length;
+  showPrompt();
+}
+
+async function saveSample() {
+  if (!state.strokes.length) { status("Nothing written yet.", "err"); return; }
+  const label = currentPrompt();
+  const duration = state.t0 === null ? 0 : performance.now() - state.t0;
+  const payload = {
+    label,
+    prompt_index: state.idx,
+    strokes: state.strokes,
+    canvas: { width: state.boardW || cssSize().w, height: state.boardH || cssSize().h },
+    device: {
+      pointer_type: state.pointerTypeSeen,
+      max_pressure: state.maxPressure,
+      dpr: window.devicePixelRatio || 1,
+      user_agent: navigator.userAgent,
+    },
+    duration_ms: +duration.toFixed(1),
+    session_id: state.sessionId,
+  };
+  status("Saving\u2026");
+  try {
+    const res = await fetch("/api/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { status(`Save failed (${res.status}): ${j.error || res.statusText}`, "err"); return; }
+    state.sessionCount++;
+    state.diskTotal = j.total;
+    state.perLabel[label] = (state.perLabel[label] || 0) + 1;
+    state.justSaved = true;
+    status(`Saved ${j.file}`, "ok");
+    clearBoard();
+    nextPrompt();
+    $("stats").innerHTML = fmtStats();
+  } catch (err) {
+    status(`Cannot reach the server (${err.message}). Is "python collector.py" still running?`, "err");
+  }
+}
+
+// ----------------------------------------------------------------- keys ---
+window.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (state.drawing) return;
+      state.strokes.pop();
+      if (!state.strokes.length) clearBoard(); else redraw();
+      status("Last stroke removed.");
+    }
+    return;
+  }
+  if (e.key === "Enter") { e.preventDefault(); saveSample(); }
+  else if (e.key.toLowerCase() === "r") { e.preventDefault(); retry(); }
+  else if (e.key.toLowerCase() === "s") { e.preventDefault(); skip(); }
+});
+
+$("btnDone").addEventListener("click", (e) => { saveSample(); e.currentTarget.blur(); });
+$("btnRetry").addEventListener("click", (e) => { retry(); e.currentTarget.blur(); });
+$("btnSkip").addEventListener("click", (e) => { skip(); e.currentTarget.blur(); });
+
+function skip() {
+  clearBoard();
+  nextPrompt();
+  status("Skipped. Nothing was saved.");
+}
+
+window.addEventListener("beforeunload", (e) => {
+  if (state.strokes.length && !state.justSaved) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
+new ResizeObserver(resizeCanvas).observe(wrap);
+
+// ------------------------------------------------------------------ boot ---
+(async function boot() {
+  resizeCanvas();
+  try {
+    const [pr, st] = await Promise.all([
+      fetch("/api/prompts").then((r) => r.json()),
+      fetch("/api/stats").then((r) => r.json()).catch(() => null),
+    ]);
+    state.prompts = pr.prompts || [];
+    state.groups = pr.groups || [];
+    state.diskTotal = st ? st.total : null;
+    state.perLabel = st ? st.per_label || {} : {};
+    // shuffle once per session so coverage spreads over the list;
+    // with groups, shuffle inside each group to keep the tags correct
+    const shuffleInPlace = (arr) => {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const k = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[k]] = [arr[k], arr[i]];
+      }
+    };
+    if (state.groups.length) {
+      for (const g of state.groups) {
+        const seg = state.prompts.slice(g.start, g.start + g.count);
+        shuffleInPlace(seg);
+        state.prompts.splice(g.start, seg.length, ...seg);
+      }
+    } else {
+      shuffleInPlace(state.prompts);
+    }
+    showPrompt();
+    status(state.diskTotal !== null
+      ? `Ready. ${state.diskTotal} sample(s) already collected.`
+      : "Ready. Write the prompt below, then press Enter.");
+  } catch (err) {
+    $("promptText").textContent = "No prompts";
+    status(`Cannot load prompts (${err.message}). Start the server with: python collector.py`, "err");
+  }
+})();
+</script>
+</body>
+</html>
