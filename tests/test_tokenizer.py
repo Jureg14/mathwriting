@@ -9,7 +9,7 @@ def test_notebook_selftest_expression():
     # legacy §5 self-test string, fully expanded
     got = tokenize_expression(r"\frac{\alpha}{2}\begin{matrix}1&0\\0&1\end{matrix}\notin\mathbb{R}")
     assert got == ["\\frac", "{", "\\alpha", "}", "{", "2", "}",
-                   "\\begin{matrix}", "1", "&", "0", "\\", "\\", "0", "&", "1",
+                   "\\begin{matrix}", "1", "&", "0", "\\\\", "0", "&", "1",
                    "\\end{matrix}", "\\notin", "\\mathbb{R}"]
 
 

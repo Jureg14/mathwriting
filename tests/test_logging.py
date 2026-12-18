@@ -1,8 +1,13 @@
 import csv
 
 from mathwriting_ctc.training.logging import (
-    HISTORY_COLS, STEP_COLS, append_step_row, prune_step_csv, rotate_stale_csvs,
-    save_predictions, write_history_csv,
+    HISTORY_COLS,
+    STEP_COLS,
+    append_step_row,
+    prune_step_csv,
+    rotate_stale_csvs,
+    save_predictions,
+    write_history_csv,
 )
 
 
@@ -19,7 +24,7 @@ def test_history_and_step_roundtrip(tmp_path):
     prune_step_csv(s, 200)
     steps = [r["step"] for r in csv.DictReader(s.open())]
     assert steps == ["200"]
-    assert list(csv.DictReader(s.open())[0].keys()) == STEP_COLS
+    assert csv.DictReader(s.open()).fieldnames == STEP_COLS
 
 
 def test_rotate_stale_csvs(tmp_path):
@@ -31,7 +36,7 @@ def test_rotate_stale_csvs(tmp_path):
 
 
 class _DS:
-    lengths = [2, 3]
+    lengths = {7: 2, 9: 3}          # lengths indexed by SAMPLE id (like InkDataset)
 
 
 def test_save_predictions_jsonl(tmp_path):

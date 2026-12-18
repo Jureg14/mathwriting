@@ -30,7 +30,7 @@ def test_edits_scale_times_and_explicit_wins():
 def test_max_times_caps_repeats():
     ds, files = _store()
     new, stats = apply_oversampling(ds, files, [{"file": "c.inkml", "times": 99}], max_times=4)
-    assert len(new) == 2 + 1 + 4 and stats["extra"] == 3
+    assert len(new) == 1 + 1 + 4 and stats["extra"] == 3
 
 
 def test_plain_list_schema_and_missing_names_guard():

@@ -2,13 +2,18 @@ import base64
 import json
 
 import numpy as np
-import pytest
 
-from mathwriting_ctc.config import Config
 from mathwriting_ctc import jsassets
-from mathwriting_ctc.parity import (_feature_cases, fixture_specs, run_harness,
-                                    synthetic_logp, write_decoder_fixtures,
-                                    write_feature_fixtures, write_harnesses)
+from mathwriting_ctc.config import Config
+from mathwriting_ctc.parity import (
+    _feature_cases,
+    fixture_specs,
+    run_harness,
+    synthetic_logp,
+    write_decoder_fixtures,
+    write_feature_fixtures,
+    write_harnesses,
+)
 
 VOCAB = ["<blank>", "<unk>", "{", "}", "x", "\\begin{matrix}", "\\end{matrix}", "\\{", "\\}"]
 TOK2ID = {t: i for i, t in enumerate(VOCAB)}

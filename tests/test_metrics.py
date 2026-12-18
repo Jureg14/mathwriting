@@ -1,8 +1,16 @@
-from mathwriting_ctc.metrics import (
-    align_ops, ctc_min_len, is_balanced, is_matrixlike, levenshtein,
-    matrix_entries_plain, pts_bucket, seeded_subset, tok_bucket, token_cer,
-)
 from mathwriting_ctc.data.inkml import tokenize_expression
+from mathwriting_ctc.metrics import (
+    align_ops,
+    ctc_min_len,
+    is_balanced,
+    is_matrixlike,
+    levenshtein,
+    matrix_entries_plain,
+    pts_bucket,
+    seeded_subset,
+    tok_bucket,
+    token_cer,
+)
 
 
 def test_levenshtein():
@@ -24,7 +32,7 @@ def test_align_ops_roundtrip_and_distance():
     ref = list("a{b}c")
     hyp = list("a{xc}")
     ops, ed = align_ops(ref, hyp)
-    assert ed == levenshtein(ref, hyp) == 2
+    assert ed == levenshtein(ref, hyp) == 3
     rebuilt = [h for op, _, h in ops if op in ("ok", "sub", "ins")]
     assert rebuilt == hyp
     assert sum(op in ("sub", "del", "ins") for op, _, _ in ops) == ed

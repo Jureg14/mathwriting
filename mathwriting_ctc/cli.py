@@ -145,7 +145,7 @@ def _stage_config(cfg, paths, notes, args) -> int:
     return 0
 
 def _stage_data(cfg, paths, notes, args) -> int:
-    from .stages import data as data_stage      # lazy: keeps `preflight` import-light
+    from .stages import data as data_stage  # lazy: keeps `preflight` import-light
     for n in notes:
         print(f"note: {n}")
     return data_stage.run(cfg, paths, args)

@@ -60,7 +60,10 @@ def fixture_specs(tok2id: dict):
                       {"stack_pen": 1.0}))
     if "\\{" in tok2id and "\\}" in tok2id:
         specs.append(("escaped braces", [{"\\{": .9}, {"x": .9}, {"\\}": .9}], {}))
-    specs.append(("double opener", [{"{": .9}, {}, {"{": .9}, {"x": .9}], {"stack_pen": 1.0}))
+    if "\\begin{matrix}" in tok2id:
+        # stack-pressure case: only fixture-relevant when the vocab has an environment
+        # to nest (a minimal excerpt vocab degenerates it into the trailing-closer case)
+        specs.append(("double opener", [{"{": .9}, {}, {"{": .9}, {"x": .9}], {"stack_pen": 1.0}))
     return specs
 
 

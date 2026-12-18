@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from .. import jsassets
 from ..config import Config
-from ..parity import (run_harness, write_decoder_fixtures, write_feature_fixtures,
-                      write_harnesses)
 from ..data.vocab import load_vocab, make_maps
+from ..parity import run_harness, write_decoder_fixtures, write_feature_fixtures, write_harnesses
 from ..paths import RunPaths
 
 

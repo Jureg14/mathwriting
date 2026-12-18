@@ -25,7 +25,7 @@ class Ink:
 
 def read_inkml_file(filename) -> Ink:
     """Reader for MathWriting's InkML files (official implementation)."""
-    with open(filename, "r") as f:
+    with open(filename) as f:
         root = ElementTree.fromstring(f.read())
     strokes, annotations = [], {}
     for element in root:
@@ -67,3 +67,21 @@ def read_annotation_label(path: Path, label_key: str = "normalizedLabel") -> str
         if el.tag.removeprefix("{http://www.w3.org/2003/InkML}") == "annotation":
             ann[el.attrib.get("type")] = el.text
     return ann.get(label_key) or ann.get("label") or ""
+
+
+def ink_from_app(strokes, synth_dt: float = 8.0) -> Ink:
+    """App-format strokes (dicts of x/y/t lists; t optional) -> an Ink object.
+
+    The missing-timestamp synthesis (t = i * synth_dt) matches the JS wrapper.
+    Used by the parity fixtures and the model-card snippet tests, which replay
+    browser-side ink through the exact Python preprocessing."""
+    arrs = []
+    for s in strokes:
+        xs = np.asarray(s["x"], dtype=np.float64)
+        ys = np.asarray(s["y"], dtype=np.float64)
+        if "t" in s and s["t"] is not None and len(s["t"]):
+            ts = np.asarray(s["t"], dtype=np.float64)
+        else:
+            ts = np.arange(len(xs), dtype=np.float64) * synth_dt
+        arrs.append(np.stack([xs, ys, ts]))
+    return Ink(strokes=arrs, annotations={})

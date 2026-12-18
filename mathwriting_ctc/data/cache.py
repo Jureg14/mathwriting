@@ -19,7 +19,7 @@ import numpy as np
 
 from ..config import Config
 from .inkml import read_inkml_file
-from .preprocess import FEATURES_V2, preprocess_ink
+from .preprocess import preprocess_ink
 
 
 @dataclass
@@ -56,7 +56,7 @@ def _cache_paths(cache_dir: Path, split: str, cfg: Config, limit) -> tuple[Path,
 def load_split(root: Path, split: str, cfg: Config, cache_dir: Path,
                limit=None, label_key: str = "normalizedLabel") -> SplitData:
     """Parse (or load cached) features + token labels for one split directory."""
-    from .inkml import tokenize_expression          # local import keeps the module light
+    from .inkml import tokenize_expression  # local import keeps the module light
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     f_cache, l_cache = _cache_paths(cache_dir, split, cfg, limit)

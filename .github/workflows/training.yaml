@@ -3,14 +3,16 @@ name: training
 on:
   pull_request:
     paths:
-      - "training/**"
+      - "mathwriting_ctc/**"
+      - "src/**"
       - "src/mathwriting-ctc-decode.js"
       - "src/mathwriting-ctc-web.js"
       - ".github/workflows/training.yml"
   push:
     branches: [main]
     paths:
-      - "training/**"
+      - "mathwriting_ctc/**"
+      - "src/**"
       - "src/mathwriting-ctc-decode.js"
       - "src/mathwriting-ctc-web.js"
       - ".github/workflows/training.yml"
@@ -23,7 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: training
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,7 +41,6 @@ jobs:
     timeout-minutes: 60
     defaults:
       run:
-        working-directory: training
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -62,7 +62,7 @@ jobs:
         with:
           name: smoke-artifacts
           path: |
-            training/runs/smoke/artifacts
-            training/runs/smoke/checkpoints/logs
-            training/runs/smoke/hf_release
+            runs/smoke/artifacts
+            runs/smoke/checkpoints/logs
+            runs/smoke/hf_release
           retention-days: 14

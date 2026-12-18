@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Lift DECODE_JS / WEB_JS out of the legacy monolith into the app's canonical JS files.
 
-    python tools/extract_js.py --legacy ../train_mathwriting.py --src ../../src
-    python tools/extract_js.py --legacy ../train_mathwriting.py --src ../../src --check
-    python tools/extract_js.py --legacy ../train_mathwriting.py --src ../../src --verify-run /tmp/gm
+    python tools/extract_js.py --legacy train_mathwriting.py --src src
+    python tools/extract_js.py --legacy train_mathwriting.py --src src --check
+    python tools/extract_js.py --legacy train_mathwriting.py --src src --verify-run /tmp/gm
 
 How it works: AST-parses the legacy script, collects the DECODE_JS / WEB_JS
 assignments in order (WEB_JS is assigned twice: the r-string, then the §23
@@ -40,6 +40,39 @@ CFG_LINE = "const CFG = { HZ: 50, MAX_POINTS: 1200, FEATURES: 8, PAD_CH: 7, BLAN
 CFG_LINE_FULL_DEFAULTS = CFG_LINE
 
 
+#: full-mode values for the §23 f-string injection (`f"...{{ HZ: {CFG.HZ}, ..."`);
+#: substituting them must reproduce CFG_LINE exactly, which the no-op check below proves.
+_FSTRING_VALUES = {
+    ("CFG", "HZ"): 50, ("CFG", "MAX_POINTS"): 1200, ("CFG", "FEATURES_V2"): 8,
+    ("PAD_CH", None): 7, ("BLANK", None): 0,
+}
+
+
+def _fstring_constant(node: ast.JoinedStr) -> str | None:
+    """Evaluate an f-string that only interpolates the known CFG constants.
+    Returns the rendered string, or None when anything else is interpolated."""
+    parts = []
+    for p in node.values:
+        if isinstance(p, ast.Constant):
+            parts.append(p.value)
+        elif isinstance(p, ast.FormattedValue):
+            key = None
+            if isinstance(p.value, ast.Attribute) and isinstance(p.value.value, ast.Name):
+                key = (p.value.value.id, p.value.attr)
+            elif isinstance(p.value, ast.Name):
+                key = (p.value.id, None)
+            if key in _FSTRING_VALUES and p.format_spec is None:
+                parts.append(str(_FSTRING_VALUES[key]))
+            elif (isinstance(p.value, ast.Constant) and p.format_spec is None
+                  and isinstance(p.value.value, (int, str))):
+                parts.append(str(p.value.value))     # inlined literal, e.g. f"{50}"
+            else:
+                return None
+        else:
+            return None
+    return "".join(parts)
+
+
 def extract(legacy_src: str) -> dict[str, str]:
     tree = ast.parse(legacy_src)
     values: dict[str, str] = {}
@@ -55,11 +88,18 @@ def extract(legacy_src: str) -> dict[str, str]:
         elif (isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute) and v.func.attr == "replace"
               and isinstance(v.func.value, ast.Name) and v.func.value.id == tgt.id
               and len(v.args) == 2
-              and all(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in v.args)):
+              and isinstance(v.args[0], ast.Constant) and isinstance(v.args[0].value, str)
+              and (isinstance(v.args[1], ast.Constant) and isinstance(v.args[1].value, str)
+                   or isinstance(v.args[1], ast.JoinedStr))):
             base = values.get(tgt.id)
             if base is None:
                 raise SystemExit(f"{tgt.id}.replace(...) before the string assignment — unexpected")
-            old, new = v.args[0].value, v.args[1].value
+            old = v.args[0].value
+            new = (v.args[1].value if isinstance(v.args[1], ast.Constant)
+                   else _fstring_constant(v.args[1]))
+            if new is None:
+                raise SystemExit(f"unsupported {tgt.id}.replace f-string at line {node.lineno} "
+                                 "(only CFG.HZ / MAX_POINTS / FEATURES_V2 / PAD_CH / BLANK allowed)")
             n = base.count(old)
             if n != 1:
                 raise SystemExit(f"{tgt.id}.replace target occurs {n} times (expected 1)")

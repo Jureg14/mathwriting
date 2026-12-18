@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .data.dataset import collate            # noqa: F401  (re-exported for stages)
+from .data.dataset import collate  # noqa: F401  (re-exported for stages)
 from .data.preprocess import PAD_CH
 from .decode import greedy_decode_batch
 from .model import ctc_input_lengths
@@ -85,6 +85,24 @@ def bench_latency(sess, x: np.ndarray, runs: int = 20) -> float:
     for _ in range(runs):
         sess.run(None, {name: x})
     return (time.time() - t0) / runs * 1000
+
+
+def latency_table(sess, cfg, points=(50, 150, 300, 600, 1200), runs: int = 15) -> dict:
+    """Per-ink-length batch-1 latency, batch 1: {points: {'median': ms, 'p95': ms}}.
+    Consumed by the report stage (metrics.json `latency_ms_batch1`) and the model card."""
+    name = sess.get_inputs()[0].name
+    out = {}
+    for t in points:
+        x = _probe_x(1, int(t), cfg.FEATURES_V2)
+        for _ in range(3):
+            sess.run(None, {name: x})                       # warm-up
+        times = []
+        for _ in range(max(1, runs)):
+            t0 = time.perf_counter()
+            sess.run(None, {name: x})
+            times.append((time.perf_counter() - t0) * 1000)
+        out[int(t)] = dict(median=float(np.median(times)), p95=float(np.percentile(times, 95)))
+    return out
 
 
 def export_onnx(model, sample, cfg, out_dir: Path) -> dict:

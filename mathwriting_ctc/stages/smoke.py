@@ -21,6 +21,7 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
     if not cfg.smoke:
         raise SystemExit("the `smoke` stage always runs the smoke preset; pass --mode full to "
                          "the individual stages for a real run")
+    from ..runtime import preflight
     from . import data as data_stage
     from . import eval as eval_stage
     from . import export as export_stage
@@ -28,7 +29,6 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
     from . import release as release_stage
     from . import report as report_stage
     from . import train as train_stage
-    from ..runtime import preflight
 
     runners = {
         "preflight": None,                      # handled inline below

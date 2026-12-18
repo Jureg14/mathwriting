@@ -1,8 +1,6 @@
 import os
 import time
 
-import pytest
-
 from mathwriting_ctc import paths as P
 from mathwriting_ctc.config import Config
 

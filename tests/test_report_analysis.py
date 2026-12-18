@@ -1,8 +1,12 @@
 import numpy as np
-import pytest
 
 from mathwriting_ctc.report.analysis import (
-    analyse, bootstrap_ci, coverage, family, flip_analysis, mine_hard_samples,
+    analyse,
+    bootstrap_ci,
+    coverage,
+    family,
+    flip_analysis,
+    mine_hard_samples,
 )
 
 
@@ -59,7 +63,7 @@ def test_flip_analysis_counts():
 
 def test_coverage_counts_dropped_samples_as_misses(tmp_path):
     from mathwriting_ctc.report.analysis import split_files_for
-    from tests.test_cache import write_split          # reuse the InkML writer
+    from tests.test_cache import write_split  # reuse the InkML writer
     write_split(tmp_path, "valid", [("a.inkml", "x"), ("b.inkml", "1")])
     files = split_files_for(tmp_path, "valid", None)
     assert len(files) == 2

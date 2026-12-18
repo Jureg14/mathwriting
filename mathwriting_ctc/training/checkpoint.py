@@ -13,7 +13,6 @@ from pathlib import Path
 import torch
 
 from ..runtime import code_version
-from .logging import prune_step_csv
 from .state import TrainState
 
 SCHEMA = 2

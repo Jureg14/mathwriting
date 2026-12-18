@@ -20,7 +20,7 @@ from ..training.loop import train
 
 
 def run(cfg: Config, paths: RunPaths, args) -> int:
-    import torch                                       # stage-local: keep the CLI light
+    import torch  # stage-local: keep the CLI light
 
     paths.ensure()
     if not paths.vocab.exists():

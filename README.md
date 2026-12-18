@@ -8,10 +8,13 @@ is the single canonical copy the release verifies against.
 ## Install
 
 ```bash
-cd training
 pip install -e ".[dev]"            # Kaggle/Colab: torch comes from the image
 pip install -e ".[dev,train]"      # locally, if you need torch too
 ```
+
+Editable install is required for `export`/`parity`/`release`: the canonical JS in
+`src/` is located relative to the package (a copied site-packages install has no
+repo `src/` next to it).
 
 ## Stages — all ready
 
@@ -86,5 +89,5 @@ ruff check . && pytest            # unit suite; torch tests auto-skip without to
 python tools/golden_master.py compare --run-dir runs/smoke --golden golden/smoke.json
 ```
 
-CI (`.github/workflows/training.yml`): lint+unit on every PR, plus the full smoke e2e
-(CPU torch + node parity) on `training/**` and canonical-JS changes.
+CI (`.github/workflows/training.yaml`): lint+unit on every PR, plus the full smoke e2e
+(CPU torch + node parity) on `mathwriting_ctc/**` and canonical-JS changes.

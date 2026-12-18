@@ -5,8 +5,8 @@ import pytest
 
 from mathwriting_ctc.config import Config
 from mathwriting_ctc.data.augment import augment_ink
-from mathwriting_ctc.data.preprocess import PEN_CH, preprocess_ink
 from mathwriting_ctc.data.inkml import ink_from_app
+from mathwriting_ctc.data.preprocess import PEN_CH, preprocess_ink
 from mathwriting_ctc.metrics import ctc_min_len
 
 IDS = [2, 3, 4, 5, 6]                      # x ^ { 2 } — ids are irrelevant to the transforms

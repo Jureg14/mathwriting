@@ -4,8 +4,14 @@ import numpy as np
 import pytest
 
 from mathwriting_ctc.data.preprocess import (
-    FEATURES_V2, GAP_CLIP, baseline_y, ink_from_app, isotropic_norm,
-    preprocess_ink, preprocess_ink_v1, resample_stroke,
+    FEATURES_V2,
+    GAP_CLIP,
+    baseline_y,
+    ink_from_app,
+    isotropic_norm,
+    preprocess_ink,
+    preprocess_ink_v1,
+    resample_stroke,
 )
 
 
@@ -14,7 +20,9 @@ def _ink(strokes):
 
 
 def test_resample_target_count_50hz():
-    xs = np.array([0.0, 10.0]); ys = np.array([0.0, 0.0]); ts = np.array([0.0, 1000.0])
+    # a stroke with enough points gets thinned to the 50 Hz target: 1 s -> 50 points
+    n = 100
+    xs = np.linspace(0.0, 10.0, n); ys = np.zeros(n); ts = np.linspace(0.0, 1000.0, n)
     x, _ = resample_stroke(xs, ys, ts, 50)
     assert len(x) == 50                       # 1 s at 50 Hz
 

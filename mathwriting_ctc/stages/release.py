@@ -7,11 +7,10 @@ import json
 import shutil
 from pathlib import Path
 
-from .. import jsassets
 from ..config import Config
-from ..export import FP32_NAME, INT8_NAME, merge_external_data, make_session
-from ..paths import RunPaths
+from ..export import FP32_NAME, INT8_NAME, make_session, merge_external_data
 from ..parity import run_harness
+from ..paths import RunPaths
 from ..report.card import build_card, fill_snippet, sha256_file
 
 JS_FILES = ("mathwriting_ctc_web.js", "mathwriting_ctc_decode.js")
@@ -160,6 +159,7 @@ Review README.md (especially 'Limitations' and 'License'), then publish:
 def _compute_beam_full(cfg, paths, beam_cfg):
     """Optional full-split beam scoring (needs torch + the datasets; cached afterwards)."""
     import time
+    from functools import partial
 
     import numpy as np
     import torch
@@ -173,7 +173,6 @@ def _compute_beam_full(cfg, paths, beam_cfg):
     from ..model import CTCTransformer
     from ..report.analysis import bootstrap_ci
     from ..training.checkpoint import BEST, load_best_weights
-    from functools import partial
 
     if not (paths.ckpt_dir / BEST).exists():
         print("note: FULL_SPLIT_BEAM=True but no ckpt_best.pt — skipping full-split beam numbers.")

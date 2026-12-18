@@ -1,7 +1,8 @@
+import numpy as np
+
 from mathwriting_ctc.config import Config
 from mathwriting_ctc.data.cache import LoadedData, SplitData
 from mathwriting_ctc.data.report import data_report
-import numpy as np
 
 
 def _sd(labels, lens, skips):

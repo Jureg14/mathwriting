@@ -48,6 +48,11 @@ class ScanResult:
         return "\n".join(out)
 
 
+#: tokens that CLOSE a construct must never become required openers, even when a
+#: local corpus always happens to follow them with '{' (e.g. '}{' across rows)
+_CLOSERS = {"}", "]", "\\}", "\\rangle"}
+
+
 def required_opener_scan(label_lists, *, strict: bool = True, min_support: int = 30) -> ScanResult:
     followers = collections.defaultdict(collections.Counter)
     uses = collections.Counter()
@@ -95,5 +100,5 @@ def required_opener_scan(label_lists, *, strict: bool = True, min_support: int =
 
     res.safe = sorted(t for t, f in followers.items()
                       if uses[t] >= min_support and set(f) == {"{"}
-                      and not t.startswith("\\begin"))
+                      and t not in _CLOSERS and not t.startswith("\\begin"))
     return res

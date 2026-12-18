@@ -17,7 +17,6 @@ from ..training.checkpoint import BEST
 
 
 def run(cfg: Config, paths: RunPaths, args) -> int:
-    import torch
 
     paths.ensure()
     if not paths.vocab.exists():

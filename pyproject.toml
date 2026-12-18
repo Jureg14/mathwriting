@@ -41,3 +41,16 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+# Style contract: large parts of this package are exact ports of the notebook
+# monolith. Semicolon statement pairs (E701/E702), short math names (E741: `l`,
+# `O`, `l`), assigned lambdas (E731) and wide table lines (E501) are deliberate
+# there — lint does not churn ported code. B905 (zip strict) is left to a
+# dedicated change: adding strict=True alters runtime behaviour.
+ignore = ["E501", "E701", "E702", "E741", "E731", "B905"]
+
+[tool.ruff.lint.per-file-ignores]
+# decode.py: `put` writes the CURRENT frame's dict on purpose (fresh NH per frame)
+"mathwriting_ctc/decode.py" = ["B023"]
+# torch tests import after pytest.importorskip — that IS the point
+"tests/*" = ["E402"]
+"mathwriting_ctc/training/tests/*" = ["E402"]

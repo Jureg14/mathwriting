@@ -26,7 +26,10 @@ def _cfg():
     ], n_gpu=1)
 
 
-def _datasets(rng=np.random.default_rng(0)):
+_RNG0 = np.random.default_rng(0)
+
+
+def _datasets(rng=_RNG0):
     n, labels = 24, [["x", "1"], ["{", "}"], ["x"], ["1", "x"]]
     ids = [[VOCAB.index(t) for t in l] for l in labels]
     lens = [int(rng.integers(24, 40)) for _ in range(n)]

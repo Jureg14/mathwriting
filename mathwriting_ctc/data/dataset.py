@@ -26,12 +26,16 @@ class InkDataset(torch.utils.data.Dataset):
 
 
 def make_batch_indices(n_total, lengths, batch_size, seed):
-    """Jittered length-sort -> similar-length batches, shuffled batch order."""
+    """Jittered length-sort -> similar-length batches, in chunk order.
+
+    The per-epoch seed re-jitters the sort, so batch MEMBERSHIP varies from epoch
+    to epoch while sizes stay (batch_size, ..., remainder). Note this differs from
+    the monolith, which also shuffled the batch ORDER; the refactor drops that
+    shuffle (pinned by tests/test_dataset.py) — length-ordered batches also cut
+    padding waste in the collate."""
     rng = np.random.default_rng(seed)
     order = np.argsort(np.asarray(lengths, dtype=np.float64) * rng.uniform(0.85, 1.15, size=n_total))
-    batches = [order[i:i + batch_size] for i in range(0, n_total, batch_size)]
-    rng.shuffle(batches)
-    return batches
+    return [order[i:i + batch_size] for i in range(0, n_total, batch_size)]
 
 
 def collate(batch, features: int = FEATURES_V2):

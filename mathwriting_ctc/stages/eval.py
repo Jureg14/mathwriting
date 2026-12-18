@@ -13,7 +13,7 @@ from ..config import Config
 from ..data.cache import load_split
 from ..data.dataset import InkDataset
 from ..data.vocab import encode, load_vocab, make_maps
-from ..evaluation import eval_pass, greedy_decode_fn, model_predict_tokens
+from ..evaluation import eval_pass, model_predict_tokens
 from ..metrics import align_ops, is_balanced, seeded_subset, token_cer
 from ..model import CTCTransformer, ctc_input_lengths
 from ..paths import RunPaths
@@ -176,7 +176,7 @@ def run_onnx_decoder_eval(cfg, paths, model, test_ds, tok2id, id2tok, vocab):
                 lg = sess.run(None, {iname: pts.numpy()})[0] if sess else \
                     model(pts.to(mdev)).float().cpu().numpy()
                 assert lg.shape[-1] == V, f"logit dim {lg.shape[-1]} != vocab {V}"
-                for j, k in enumerate(ks):
+                for j, _k in enumerate(ks):
                     T2 = int(ctc_input_lengths(sl, stride)[j])
                     chunks.append(lg[j, :T2].astype(np.float32)); lens.append(T2)
                 if (a // cfg.ONNX_EVAL_BS) % 25 == 0:
@@ -295,8 +295,8 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
     print(f"test CER: {test_cer * 100:.2f}%   ({len(test_ds):,} samples)")
     from ..metrics import levenshtein
     with open(paths.log_dir / "test_predictions_final.jsonl", "w", encoding="utf-8") as f:
-        for r, h, T in zip(test_ds.labels, t_hyps, test_ds.lengths):
-            f.write(json.dumps({"ref": r, "hyp": h, "ed": levenshtein(r, h),
+        for i, (r, h, T) in enumerate(zip(test_ds.labels, t_hyps, test_ds.lengths)):
+            f.write(json.dumps({"i": i, "ref": r, "hyp": h, "ed": levenshtein(r, h),
                                 "points": int(T)}, ensure_ascii=False) + "\n")
     exact_t = sum(r == h for r, h in zip(test_ds.labels, t_hyps)) / max(1, len(test_ds))
     (paths.log_dir / "eval_summary.json").write_text(json.dumps({

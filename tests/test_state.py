@@ -1,9 +1,12 @@
-import math
 
-from mathwriting_ctc.training.state import (
-    TrainState, aligned_skip, epoch_steps, lr_schedule, prepare_eval_subsets,
-)
 from mathwriting_ctc.config import Config
+from mathwriting_ctc.training.state import (
+    TrainState,
+    aligned_skip,
+    epoch_steps,
+    lr_schedule,
+    prepare_eval_subsets,
+)
 
 
 def test_roundtrip_and_epoch_reset():

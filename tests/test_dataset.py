@@ -34,5 +34,6 @@ def test_collate_pads_with_valid_zero():
     ds = _ds()
     pts, sl, tg, tl = collate([ds[0], ds[1]])
     assert pts.shape == (2, 3, 8)
-    assert (pts[0, 2:, PAD_CH] == 0).all() and (pts[:, :2, PAD_CH] == 0).all() is False
+    assert (pts[0, 2:, PAD_CH] == 0).all()          # padding rows of the shorter sample
+    assert (pts[:, :2, PAD_CH] != 0).all()          # data rows stay marked valid
     assert sl.tolist() == [2, 3] and tg.tolist() == [2, 3, 4] and tl.tolist() == [1, 2]

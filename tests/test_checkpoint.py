@@ -75,7 +75,7 @@ def test_mid_epoch_batch_split_change_is_refused(rig):
     cfg, model, opt, sched, scaler, d = rig
     _save(rig, TrainState(epoch=0, batch_idx=5))
     other = Config.build("smoke", [("D_MODEL", "32"), ("N_HEADS", "2"), ("N_LAYERS", "1"),
-                                   ("D_FF", "64"), ("EFFECTIVE_BATCH", "8")], n_gpu=1)
+                                   ("D_FF", "64"), ("PER_GPU_BATCH", "4")], n_gpu=1)
     with pytest.raises(RuntimeError, match="middle of epoch"):
         cp.try_resume(torch.nn.Linear(4, 4), opt, sched, scaler, d, VOCAB, other)
     # ...but at an epoch boundary the same change is fine

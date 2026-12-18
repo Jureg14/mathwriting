@@ -10,7 +10,6 @@ are injected only into the parity stub copy (see parity.write_harnesses).
 from __future__ import annotations
 
 import hashlib
-import shutil
 from pathlib import Path
 
 from .config import Config
@@ -23,9 +22,10 @@ EMITTED = ("mathwriting_ctc_decode.js", "mathwriting_ctc_web.js")
 
 
 def canonical_dir(start: Path | None = None) -> Path:
-    """<app repo>/src — two levels above this package (training/mathwriting_ctc/...)."""
+    """<repo>/src — one level above this package (mathwriting_ctc/...). Editable
+    install required: a copied site-packages install has no repo src/ next to it."""
     base = Path(start) if start else Path(__file__).resolve()
-    return base.parents[2] / "src"
+    return base.parents[1] / "src"
 
 
 def cfg_line(cfg: Config) -> str:
@@ -44,7 +44,7 @@ def verify_canonical(src_dir: Path) -> None:
         raise FileNotFoundError(
             f"canonical JS missing under {src_dir} ({[p.name for p in (decode_p, web_p) if not p.is_file()]}). "
             "They live in the app repo; if this is a fresh checkout of the monolith era, lift them with "
-            "`python training/tools/extract_js.py --legacy train_mathwriting.py --src src`.")
+            "`python tools/extract_js.py --legacy train_mathwriting.py --src src`.")
     decode = decode_p.read_text(encoding="utf-8")
     web = web_p.read_text(encoding="utf-8")
     if "ctcBeamDecode" not in decode:

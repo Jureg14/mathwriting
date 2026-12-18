@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
+from decode_helpers import CARET, N_ID, TOK2ID, VOCAB, A, B, C, E, L, O, P, R, bal, brute_force_labels, mk
 
 from mathwriting_ctc.decode import build_bracket_maps, build_grammar, ctc_beam_decode, stack_of
-from decode_helpers import A, B, C, CARET, E, L, N_ID, O, P, R, TOK2ID, VOCAB, bal, brute_force_labels, mk
 
 
 @pytest.fixture(scope="module")
@@ -122,8 +122,10 @@ def test_v2_5_caret_caret_illegal_and_repaired(G):
 
 
 def test_nbest_dedupes_after_autoclose(G):
+    # stack_pen=1.0: the unclosed '{x' prefix must out-rank the stack-free 'x'
+    # (with the default pen 3.0 the documented test-7b tradeoff prefers 'x')
     lp = mk([{"{": .9}, {"x": .9}])
-    out = ctc_beam_decode(lp, grammar=G["v2"], nbest=4)
+    out = ctc_beam_decode(lp, grammar=G["v2"], nbest=4, stack_pen=1.0)
     assert len(out) >= 1 and out[0]["ids"][-1] == C
     keys = [tuple(c["ids"]) for c in out]
     assert len(keys) == len(set(keys))

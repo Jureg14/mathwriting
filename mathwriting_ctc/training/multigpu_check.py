@@ -75,7 +75,11 @@ def multigpu_check(cfg, train_ds, vocab_size: int) -> bool:
     if device.type == "cuda":
         print("peak memory per GPU (GB):",
               [round(torch.cuda.max_memory_allocated(i) / 1e9, 1) for i in range(cfg.N_GPU)])
-    del dp_fp32, dp_amp, m, full, split, g1, g2
+    # drop the references so empty_cache can actually return memory; the closures
+    # above keep their cells but nothing calls them past this point
+    dp_fp32 = dp_amp = None
+    m = full = split = None
+    del g1, g2
     gc.collect()
     if device.type == "cuda":
         torch.cuda.empty_cache()

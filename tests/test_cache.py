@@ -50,7 +50,6 @@ def test_zero_sample_cache_is_stale_and_repaired(tmp_path, cfg):
     cache = tmp_path / "cache"
     load_split(tmp_path, "train", cfg, cache)
     meta = next(cache.glob("*.meta.json"))
-    feat = next(cache.glob("*.features.fp16.npy"))
     import json
     doc = json.loads(meta.read_text())
     doc.update(labels=[], lengths=[], files=[])

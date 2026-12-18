@@ -8,12 +8,21 @@ lengths through ctc_input_lengths(); feeding the input T reads padding frames.
 
 from __future__ import annotations
 
+import inspect
 import math
 
 import torch
 import torch.nn as nn
 
 from .data.preprocess import PAD_CH
+
+#: torch >= 2.16 removed `enable_nested_tensors`; older builds warn when it is left
+#: True. Pass it only where the installed torch still accepts it.
+_ENCODER_KWARGS = (
+    {"enable_nested_tensors": False}
+    if "enable_nested_tensors" in inspect.signature(nn.TransformerEncoder.__init__).parameters
+    else {}
+)
 
 
 class PositionalEncoding(nn.Module):
@@ -68,8 +77,7 @@ class CTCTransformer(nn.Module):
             d_model=d, nhead=cfg.N_HEADS, dim_feedforward=cfg.D_FF,
             dropout=cfg.DROPOUT, activation="gelu", batch_first=True, norm_first=True)
         self.encoder = nn.TransformerEncoder(layer, num_layers=cfg.N_LAYERS,
-                                             enable_nested_tensors=False,
-                                             norm=nn.LayerNorm(d))
+                                             norm=nn.LayerNorm(d), **_ENCODER_KWARGS)
         self.head = nn.Linear(d, vocab_size)                # V classes, CTC blank = id 0
 
     def forward(self, points):
