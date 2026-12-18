@@ -1,0 +1,224 @@
+"""Stage CLI. Each stage is a separate process reading/writing disk artifacts, so a
+dead session resumes by re-running one command (and `train` resumes from ckpt_last).
+
+    python -m mathwriting_ctc preflight --mode full
+    python -m mathwriting_ctc train --mode full --set MAX_EPOCHS=6
+    python -m mathwriting_ctc smoke
+
+--mode / --set keep their legacy spellings. $MODE / $OVERRIDES are gone (clean break).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import __version__
+from .config import Config, ConfigError
+from .paths import adopt_kaggle_input, resolve
+from .runtime import environment, gpu_count, preflight
+
+# stage -> phase that ports it. None = available now.
+STAGES: dict[str, int | None] = {
+    "preflight": None,
+    "config": None,
+    "data": None,
+    "train": None,
+    "eval": None,
+    "export": None,
+    "parity": None,
+    "report": None,
+    "release": None,
+    "smoke": None,
+}
+ORDER = ["data", "train", "eval", "export", "parity", "report", "release"]
+
+
+class NotPorted(RuntimeError):
+    def __init__(self, stage: str, phase: int):
+        super().__init__(
+            f"stage '{stage}' is not ported yet — it lands in phase {phase}. "
+            f"Available today: {', '.join(s for s, p in STAGES.items() if p is None)}."
+        )
+
+
+def _overrides(args) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    if args.config:
+        doc = json.loads(Path(args.config).read_text())
+        if not isinstance(doc, dict):
+            raise ConfigError("--config must be a JSON object of config keys")
+        out += list(doc.items())
+    for item in args.set or []:
+        if "=" not in item:
+            raise ConfigError(f"--set {item!r} is not KEY=VALUE")
+        k, v = item.split("=", 1)
+        out.append((k.strip(), v.strip()))
+    return out
+
+
+def build_parser() -> argparse.ArgumentParser:
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--mode", "-m", choices=("smoke", "full"), default="full")
+    common.add_argument("--set", "-s", action="append", metavar="KEY=VALUE",
+                        help="override a config field (repeatable)")
+    common.add_argument("--config", metavar="FILE", help="JSON object of overrides")
+    common.add_argument("--run-dir", type=Path, help="local runs root (default ./runs/<mode>)")
+    common.add_argument("--data-dir", type=Path, help="dataset + cache root (default ./data)")
+    common.add_argument("--dataset-root", type=Path, help="existing extraction / attached Kaggle dataset")
+    common.add_argument("--platform", choices=("local", "colab", "kaggle"), help="override detection")
+    common.add_argument("--json", action="store_true", help="machine-readable output")
+
+    p = argparse.ArgumentParser(prog="mathwriting-ctc", parents=[common],
+                                description="MathWriting CTC training / export / release pipeline")
+    p.add_argument("--version", action="version", version=__version__)
+    sub = p.add_subparsers(dest="stage", required=True)
+    for stage, phase in STAGES.items():
+        help_text = "run the whole pipeline on the excerpt" if stage == "smoke" else stage
+        if phase is not None:
+            help_text += f" (phase {phase} — not ported yet)"
+        sp = sub.add_parser(stage, parents=[common], help=help_text)
+        if stage == "preflight":
+            sp.add_argument("--skip-internet", action="store_true")
+        if stage == "train":
+            sp.add_argument("--check-multigpu", action="store_true",
+                            help="run the §14 gradient/speed check on all GPUs, then exit")
+        if stage == "parity":
+            sp.add_argument("--synthetic-only", action="store_true",
+                            help="skip the model-derived fixtures (no checkpoint needed)")
+
+
+    return p
+
+
+def _resolve(args):
+    mode = "smoke" if args.stage == "smoke" else args.mode
+    if not args.mode_was_given and os.environ.get("MODE"):
+        print("note: $MODE is ignored in v2; pass --mode instead", file=sys.stderr)
+    cfg = Config.build(mode, _overrides(args), n_gpu=max(1, gpu_count()))
+    paths, cfg, notes = resolve(
+        cfg, run_dir=args.run_dir, data_dir=args.data_dir,
+        dataset_root=args.dataset_root, platform=args.platform,
+    )
+    return cfg, paths, notes
+
+
+def _stage_preflight(cfg, paths, notes, args) -> int:
+    paths.ensure()
+    adopted = adopt_kaggle_input(paths)
+    report = preflight(cfg, paths, skip_internet=getattr(args, "skip_internet", False))
+    if args.json:
+        print(json.dumps({
+            "ok": report.ok,
+            "checks": [vars(c) for c in report.checks],
+            "notes": notes + ([adopted] if adopted else []),
+            "config": cfg.to_dict(),
+            "paths": paths.as_dict(),
+            "environment": environment(paths),
+        }, indent=2))
+    else:
+        print(report.render())
+        for n in notes + ([adopted] if adopted else []):
+            print(f"  note: {n}")
+    return 0 if report.ok else 1
+
+
+def _stage_config(cfg, paths, notes, args) -> int:
+    if args.json:
+        print(json.dumps({"config": cfg.to_dict(), "paths": paths.as_dict(),
+                          "decode_js": cfg.js_decode_config(),
+                          "preprocess_js": cfg.js_preprocess_config()}, indent=2))
+        return 0
+    d = cfg.to_dict()
+    width = max(len(k) for k in d)
+    for k, v in d.items():
+        tag = " (derived)" if k in ("N_GPU", "BATCH_SIZE", "GRAD_ACCUM") else ""
+        print(f"{k:<{width}}  {v!r}{tag}")
+    print("\npaths:")
+    for k, v in paths.as_dict().items():
+        print(f"  {k:<14} {v}")
+    for n in notes:
+        print(f"  note: {n}")
+    return 0
+
+def _stage_data(cfg, paths, notes, args) -> int:
+    from .stages import data as data_stage      # lazy: keeps `preflight` import-light
+    for n in notes:
+        print(f"note: {n}")
+    return data_stage.run(cfg, paths, args)
+
+def _stage_train(cfg, paths, notes, args) -> int:
+    from .stages import train as train_stage
+    for n in notes:
+        print(f"note: {n}")
+    adopted = adopt_kaggle_input(paths)
+    if adopted:
+        print(adopted)
+    return train_stage.run(cfg, paths, args)
+
+def _stage_export(cfg, paths, notes, args) -> int:
+    from .stages import export as export_stage
+    for n in notes:
+        print(f"note: {n}")
+    return export_stage.run(cfg, paths, args)
+
+def _stage_parity(cfg, paths, notes, args) -> int:
+    from .stages import parity as parity_stage
+    for n in notes:
+        print(f"note: {n}")
+    return parity_stage.run(cfg, paths, args)
+
+def _stage_eval(cfg, paths, notes, args) -> int:
+    from .stages import eval as eval_stage
+    for n in notes: print(f"note: {n}")
+    return eval_stage.run(cfg, paths, args)
+
+def _stage_report(cfg, paths, notes, args) -> int:
+    from .stages import report as report_stage
+    for n in notes: print(f"note: {n}")
+    return report_stage.run(cfg, paths, args)
+
+def _stage_release(cfg, paths, notes, args) -> int:
+    from .stages import release as release_stage
+    for n in notes: print(f"note: {n}")
+    return release_stage.run(cfg, paths, args)
+
+def _stage_smoke(cfg, paths, notes, args) -> int:
+    from .stages import smoke as smoke_stage
+    for n in notes:
+        print(f"note: {n}")
+    return smoke_stage.run(cfg, paths, args)
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    args.mode_was_given = any(a == "--mode" or a.startswith("--mode=") or a in ("-m",) for a in argv)
+
+    try:
+        cfg, paths, notes = _resolve(args)
+    except ConfigError as e:
+        print(f"config error: {e}", file=sys.stderr)
+        return 2
+
+    phase = STAGES[args.stage]
+    if phase is not None:
+        print(NotPorted(args.stage, phase), file=sys.stderr)
+        return 2
+
+    handler = {"preflight": _stage_preflight, "config": _stage_config, "data": _stage_data,
+           "train": _stage_train, "export": _stage_export, "parity": _stage_parity,
+           "eval": _stage_eval, "report": _stage_report, "release": _stage_release,
+           "smoke": _stage_smoke}[args.stage]
+    try:
+        return handler(cfg, paths, notes, args)
+    except Exception as e:                                       # noqa: BLE001
+        print(f"{args.stage} failed: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

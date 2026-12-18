@@ -1,0 +1,68 @@
+name: training
+
+on:
+  pull_request:
+    paths:
+      - "training/**"
+      - "src/mathwriting-ctc-decode.js"
+      - "src/mathwriting-ctc-web.js"
+      - ".github/workflows/training.yml"
+  push:
+    branches: [main]
+    paths:
+      - "training/**"
+      - "src/mathwriting-ctc-decode.js"
+      - "src/mathwriting-ctc-web.js"
+      - ".github/workflows/training.yml"
+  workflow_dispatch:
+
+jobs:
+  # Fast gate: lint + the whole unit suite. No torch here on purpose — the torch tests
+  # use pytest.importorskip and run in smoke-e2e; this job stays under two minutes.
+  lint-unit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: training
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: pytest
+
+  # The contract run: the whole pipeline on the 1.5 MB excerpt, CPU torch, real Node
+  # parity against the canonical src/ JS. This is what the Kaggle commit does, minus GPUs.
+  smoke-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: training
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: Install torch (CPU wheel)
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Install the pipeline
+        run: pip install -e ".[dev,train]"
+      - name: Run the smoke pipeline
+        run: python -m mathwriting_ctc smoke --set TIME_BUDGET_H=0.8
+      - name: Re-run the parity gates standalone
+        run: python -m mathwriting_ctc parity --mode smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-artifacts
+          path: |
+            training/runs/smoke/artifacts
+            training/runs/smoke/checkpoints/logs
+            training/runs/smoke/hf_release
+          retention-days: 14

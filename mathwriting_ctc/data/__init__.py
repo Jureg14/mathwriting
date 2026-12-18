@@ -1,0 +1,1 @@
+"""Ink parsing and preprocessing. Pure numpy — no torch, no I/O at import."""

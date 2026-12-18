@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mathwriting-ctc"
+version = "2.0.0a1"
+description = "Training / export / release pipeline for the MathWriting CTC Transformer"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.24",
+  "pandas>=2.0",
+  "matplotlib>=3.7",
+  "jiwer>=3.0",
+  "onnx>=1.16",
+  "onnxruntime>=1.17",
+  "onnxscript>=0.1",
+]
+
+# torch is deliberately NOT a hard dependency: Kaggle and Colab ship a CUDA-matched
+# build in the image, and letting pip resolve it there risks a multi-GB reinstall
+# against the wrong CUDA runtime. `runtime.preflight` checks the version instead
+# (>= 2.6 for the dynamo ONNX exporter). Locally: pip install -e ".[train]".
+[project.optional-dependencies]
+train = ["torch>=2.6"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+mathwriting-ctc = "mathwriting_ctc.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["mathwriting_ctc*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

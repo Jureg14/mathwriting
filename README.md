@@ -1,0 +1,90 @@
+# MathWriting CTC pipeline (v2)
+
+Training, evaluation, export, parity and release for the MathWriting CTC Transformer,
+as a proper Python package. The v1 notebook/monolith (`train_mathwriting.py`) is retired:
+this package is the source of truth, the notebook is a thin driver, and the JS in `src/`
+is the single canonical copy the release verifies against.
+
+## Install
+
+```bash
+cd training
+pip install -e ".[dev]"            # Kaggle/Colab: torch comes from the image
+pip install -e ".[dev,train]"      # locally, if you need torch too
+```
+
+## Stages — all ready
+
+```
+preflight -> data -> train -> export -> parity -> eval -> report -> release
+```
+
+| stage | device | what it does |
+|---|---|---|
+| `preflight` | any | paths, internet, GPU probe, batching, node, disk; adopts attached Kaggle checkpoints |
+| `config` | any | resolved config + paths (`--json` = the exact provenance record) |
+| `data` | CPU | download/extract (or `--dataset-root`), parse + fp16 cache, vocab, §7b scan, data report |
+| `train` | GPU | resumable training (checkpoint schema v2), checkpoint averaging; `--check-multigpu` |
+| `export` | CPU | dynamo ONNX fp32/int8 (MatMul/Gemm-only quantisation), dynamic-shape probes, JS copies |
+| `parity` | CPU+node | JS decoder == Python decoder, JS preprocessing == Python, bit-for-bit; `--synthetic-only` |
+| `eval` | GPU | full valid/test passes, decoder A/B, pytorch/fp32/int8 × greedy/beam — writes JSONLs |
+| `report` | CPU | error analysis, mining, metrics.json, figures — rebuilt entirely from disk |
+| `release` | CPU+node | hash-verified copies into `hf_release/`, parity gate, model card |
+| `smoke` | any | the whole pipeline on the 1.5 MB excerpt |
+
+```bash
+python -m mathwriting_ctc smoke                                # the excerpt, end to end
+python -m mathwriting_ctc preflight --mode full                # before a Kaggle commit
+python -m mathwriting_ctc train --mode full --set MAX_EPOCHS=6
+```
+
+Kaggle driver: `notebooks/train_kaggle.ipynb` (pin the tag in its pip cell).
+
+## Resume semantics
+
+- `train` resumes mid-epoch from `ckpt_last.pt` (falling back to `ckpt_prev.pt`), with the
+  RNG state, accumulation alignment (`skip -= skip % accum`) and step-CSV pruning.
+- Checkpoints are **schema v2**. Monolith checkpoints are refused with an explanation —
+  clean break; delete `ckpt_*.pt` and any attached Kaggle output to start fresh.
+- Recipe drift (`Config.recipe()`: LR/clip/aug/effective batch/seed/model+data shape) is
+  refused unless `--set FORCE_RESUME=true`. Moving between 1↔2 GPUs is allowed by design.
+- Kaggle cross-session resume: attach the previous version's output as an input;
+  `train` copies the newest `ckpt_*.pt` (never the `_smoke` ones).
+
+## Artifacts (RunPaths)
+
+- local: `./runs/<mode>/{checkpoints,artifacts,hf_release}`, dataset+cache in `./data`
+- Kaggle: throw-away data/cache in `/kaggle/temp`, everything worth committing in
+  `/kaggle/working/{checkpoints,artifacts}[_smoke]`
+- `logs/` (inside checkpoints): every CSV/JSONL the report stage consumes
+- `artifacts/`: `vocab.json`, the ONNX files, the copied canonical JS, parity fixtures,
+  `export_report.json`
+
+## The gates
+
+1. **Parity** (`parity`, re-run by `release`): JS decoder and JS preprocessing must match
+   Python bit-for-bit on the fixtures. A mismatch aborts — do not ship.
+2. **Card snippet parity** (`tests/test_card_snippet.py`): the model card's Python
+   preprocessing must equal `data.preprocess.preprocess_ink` bit-for-bit.
+3. **Golden master** (`tools/golden_master.py`): floats compare with tolerance; ids,
+   hashes and counts exactly. ONNX/checkpoint bytes are not captured (version-dependent).
+
+## Invariants — do not change without a plan
+
+- preprocessing numerics (float64 math, single float32 store) and the JS mirror of it
+- the `ceil(T / FRONTEND_STRIDE)` frame contract everywhere
+- decoder log-space math incl. the 36-nat shortcut and tie-breaking; both grammars
+- the int8 recipe: `op_types_to_quantize=["MatMul", "Gemm"]` (conv stays fp32)
+- cache tag scheme + fp16 flat store (monolith caches keep working)
+- CSV/JSONL schemas in `logs/` (the report stage and downstream tools parse them)
+- canonical JS in `src/` — the pipeline copies and verifies, it never edits
+
+## Development
+
+```bash
+ruff check . && pytest            # unit suite; torch tests auto-skip without torch
+python tools/golden_master.py compare --run-dir runs/smoke --golden golden/smoke.json
+```
+
+CI (`.github/workflows/training.yml`): lint+unit on every PR, plus the full smoke e2e
+(CPU torch + node parity) on `training/**` and canonical-JS changes.

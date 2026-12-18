@@ -1,0 +1,1 @@
+"""Stage implementations. Importing this package is cheap; heavy deps are stage-local."""
