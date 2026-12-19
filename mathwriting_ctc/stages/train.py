@@ -40,7 +40,7 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
 
     if cfg.OVERSAMPLE_JSON:
         files = [n for sd, _ in parts for n in (sd.files or [])]
-        doc = json.loads(Path(cfg.OVERSAMPLE_JSON).read_text())
+        doc = json.loads(Path(cfg.OVERSAMPLE_JSON).read_text(encoding="utf-8"))
         train_ds, stats = apply_oversampling(train_ds, files, doc, cfg.OVERSAMPLE_MAX_TIMES)
         print(f"oversampled: {stats['extra']} extra copies from "
               f"{Path(cfg.OVERSAMPLE_JSON).name} ({stats['hit']} hard samples hit, "

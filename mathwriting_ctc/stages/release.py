@@ -23,7 +23,7 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
     metrics_p = rel / "metrics.json"
     if not metrics_p.exists():
         raise SystemExit(f"missing {metrics_p} — run the `report` stage first")
-    REPORT = json.loads(metrics_p.read_text())
+    REPORT = json.loads(metrics_p.read_text(encoding="utf-8"))
 
     # ---- 1) artifacts -> release folder (self-contained, hash-verified) -------------------
     fp32_src, int8_src = paths.artifacts_dir / FP32_NAME, paths.artifacts_dir / INT8_NAME
@@ -46,7 +46,7 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
 
     # ---- wrapper sanity (the app-side contract) ---------------------------------------------
     import re
-    web = (rel / "mathwriting_ctc_web.js").read_text()
+    web = (rel / "mathwriting_ctc_web.js").read_text(encoding="utf-8")
     if web.count("resampleStroke(") < 2:
         print("WARNING: mathwriting_ctc_web.js defines resampleStroke() but never calls it — the browser "
               f"would skip the {cfg.HZ} Hz time-resampling used in training.")
@@ -87,7 +87,7 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
     dec_eval = None
     dj = paths.log_dir / "onnx_decoder_eval.json"
     if dj.exists():
-        dec_eval = json.loads(dj.read_text())
+        dec_eval = json.loads(dj.read_text(encoding="utf-8"))
         w = dec_eval.get("winner") or {}
         if any(w.get(k) != v for k, v in beam_cfg.items()):
             print(f"WARNING: the eval stage scored different decoder settings than the shipped ones: {w} vs {beam_cfg}")
@@ -97,14 +97,14 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
     beam_full = None
     bf_path = paths.log_dir / "beam_full_splits.json"
     if bf_path.exists():
-        beam_full = json.loads(bf_path.read_text())
+        beam_full = json.loads(bf_path.read_text(encoding="utf-8"))
         if beam_full.get("config") != beam_cfg:
             print("WARNING: beam_full_splits.json was made with a different decoder config - ignoring it.")
             beam_full = None
     if beam_full is None and cfg.FULL_SPLIT_BEAM:
         beam_full = _compute_beam_full(cfg, paths, beam_cfg)     # optional GPU path
         if beam_full is not None:
-            bf_path.write_text(json.dumps(beam_full, indent=2))
+            bf_path.write_text(json.dumps(beam_full, indent=2), encoding="utf-8")
 
     # ---- card + final metrics -------------------------------------------------------------------
     import onnx
@@ -135,7 +135,8 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
         if isinstance(o, Path): return str(o)
         raise TypeError(type(o))
 
-    metrics_p.write_text(json.dumps(REPORT, indent=2, default=_jd, ensure_ascii=False))
+    metrics_p.write_text(json.dumps(REPORT, indent=2, default=_jd, ensure_ascii=False),
+                         encoding="utf-8")
 
     print("\nrelease folder:", rel)
     print("JS decoder parity:", "PASS" if js_parity["passed"] else

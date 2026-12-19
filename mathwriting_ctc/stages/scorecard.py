@@ -36,6 +36,7 @@ from ..scorecard import (
     quant_verdicts,
     render_markdown,
     struct_edit_share,
+    worst_samples,
 )
 from ..training.checkpoint import BEST, load_for_inference
 
@@ -259,6 +260,15 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
         cuts.append(dict(cut="buckets", source=key[0], decoder=key[1],
                          rows=bucket_breakdown(refs, hyps)))
 
+    # ---- cut (d): the k worst samples of the primary variant, ref vs hyp ---------
+    # ds.lengths holds each sample's INPUT point count — a tiny point count next
+    # to a long ref in this table is the frame-starvation signature.
+    k_worst = int(getattr(args, "worst_n", 12) or 0)
+    if k_worst > 0:
+        cuts.append(dict(cut="worst", source=primary[0], decoder=primary[1],
+                         rows=worst_samples(refs, H[primary], k=k_worst,
+                                            points=[int(ds.lengths[i]) for i in idx])))
+
     report = dict(
         meta=dict(ckpt_path=str(ckpt), ckpt_name=ckpt.name, ckpt_source=ck["source"],
                   epoch=ck["epoch"], stored_cer=ck["cer"], warnings=ck["warnings"],
@@ -272,7 +282,7 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
         variants=rows, verdicts=quant_verdicts(rows), cuts=cuts)
 
     out_json = Path(args.out) if args.out else paths.log_dir / "scorecard.json"
-    out_json.write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    out_json.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     out_md = out_json.with_suffix(".md")
     out_md.write_text(render_markdown(report), encoding="utf-8")
 
@@ -297,5 +307,14 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
         for r in cls_rows["rows"]:
             print(f"  {r['cls']:<10} n={r['n']:<5} CER {r['cer'] * 100:6.2f}%  "
                   f"exact {r['exact'] * 100:5.1f}%")
+    worst = next((c for c in cuts if c["cut"] == "worst"), None)
+    if worst and worst["rows"]:
+        print(f"\nworst samples ({primary[0]}/{primary[1]}) — token CER, ref vs hyp:")
+        for r in worst["rows"][:5]:
+            pts = "?" if r["n_points"] is None else str(r["n_points"])
+            print(f"  #{r['i']}  CER {r['cer'] * 100:4.0f}%  ({r['ed']}/{r['n_tokens']} tok, "
+                  f"{pts} pts)")
+            print(f"      ref: {r['ref']}")
+            print(f"      hyp: {r['hyp']}")
     print("\nsaved:", out_json, "and", out_md)
     return 0

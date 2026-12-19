@@ -97,7 +97,8 @@ def run_beam_ab(model, cfg, paths, valid_ds, test_ds, tok2id, id2tok):
     save_predictions(paths.log_dir / "val_predictions_beam.jsonl", valid_ds, bidx, best,
                      extra=lambda i: {"decoder": bw})
     (paths.log_dir / "beam_eval_summary.json").write_text(json.dumps(
-        {"n": len(bidx), "configs": BEAM_CONFIGS, "rows": rows, "best": bw}, indent=2))
+        {"n": len(bidx), "configs": BEAM_CONFIGS, "rows": rows, "best": bw}, indent=2),
+        encoding="utf-8")
     print("saved:", paths.log_dir / "val_predictions_beam.jsonl", "and beam_eval_summary.json")
 
     if cfg.FULL_SPLIT_BEAM:
@@ -260,7 +261,7 @@ def run_onnx_decoder_eval(cfg, paths, model, test_ds, tok2id, id2tok, vocab):
           f"p95 {G[('onnx_fp32', 'beam+stack')]['ms_p95']:.1f} ms  <- the JS-comparable number")
     (paths.log_dir / "onnx_decoder_eval.json").write_text(json.dumps(
         dict(split=ONNX_EVAL_SPLIT, n=len(idx), ref_tokens=tot, seed=cfg.SEED + SEED_OFF,
-             winner=cfg.decode_kwargs(), rows=rows), indent=2))
+             winner=cfg.decode_kwargs(), rows=rows), indent=2), encoding="utf-8")
     print("saved:", paths.log_dir / "onnx_decoder_eval.json")
 
 
@@ -302,7 +303,7 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
     (paths.log_dir / "eval_summary.json").write_text(json.dumps({
         "valid": {"cer": v["cer"], "exact": v["exact"], "loss": v["loss"], "samples": len(v["refs"])},
         "test": {"cer": test_cer, "samples": len(test_ds), "exact": exact_t},
-    }, indent=2))
+    }, indent=2), encoding="utf-8")
     print("saved:", paths.log_dir / "test_predictions_final.jsonl", "and eval_summary.json")
     print("\n— sample predictions on valid (truth | prediction) —")
     for i in range(min(8, len(v["refs"]))):

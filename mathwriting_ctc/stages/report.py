@@ -34,7 +34,7 @@ def _split_counts(cfg, paths) -> dict:
                               ("test", cfg.TEST_LIMIT, "test")):
         _, meta_p = _cache_paths(paths.cache_dir, split, cfg, limit)
         if meta_p.exists():
-            m = json.loads(meta_p.read_text())
+            m = json.loads(meta_p.read_text(encoding="utf-8"))
             out[key] = len(m.get("labels", []))
             skips[split] = m.get("skips")
         else:
@@ -95,11 +95,12 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
 
     # ---- §19 / §19b --------------------------------------------------------------------
     (log / "valid_error_analysis.json").write_text(json.dumps(
-        {"split": "valid", **EVAL["valid"]}, indent=2, ensure_ascii=False))
+        {"split": "valid", **EVAL["valid"]}, indent=2, ensure_ascii=False), encoding="utf-8")
     files = [r.get("file") for r in val_rows]
     if all(files):
         doc = A.mine_hard_samples(v_refs, v_hyps, files)
-        (log / "valid_hard_samples.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False))
+        (log / "valid_hard_samples.json").write_text(json.dumps(doc, indent=2, ensure_ascii=False),
+                                                      encoding="utf-8")
         from collections import Counter
         print(f"mined {doc['failingSamples']} hard valid samples ({doc['totalOps']} edit ops); "
               "top families:", Counter(f for x in doc["hardSamples"] for f in x["families"]).most_common(8))
@@ -113,7 +114,8 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
     if beam_p.exists():
         greedy_by_i = {r["i"]: r for r in val_rows}
         fl = A.flip_analysis(greedy_by_i, _read_jsonl(beam_p))
-        (log / "flip_analysis.json").write_text(json.dumps(fl, indent=2, ensure_ascii=False))
+        (log / "flip_analysis.json").write_text(json.dumps(fl, indent=2, ensure_ascii=False),
+                                                encoding="utf-8")
         print(f"beam vs greedy: fixed {fl['fixed']} | broke {fl['broke']} | "
               f"sign-test p~{fl['sign_test_p']:.3f} | balanced {fl['balanced_greedy']} -> "
               f"{fl['balanced_beam']} (see flip_analysis.json)")
@@ -214,10 +216,10 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
     REPORT = dict(
         generated_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         repo_id=cfg.HF_REPO_ID,
-        model=dict(vocab_size=len(json.loads(paths.vocab.read_text())), d_model=cfg.D_MODEL,
+        model=dict(vocab_size=len(json.loads(paths.vocab.read_text(encoding="utf-8"))), d_model=cfg.D_MODEL,
                    heads=cfg.N_HEADS, layers=cfg.N_LAYERS, d_ff=cfg.D_FF, dropout=cfg.DROPOUT,
                    parameters=int(ck["config"].get("_parameters", 0)) if ck and isinstance(ck.get("config"), dict) else None,
-                   logit_dim=len(json.loads(paths.vocab.read_text())),
+                   logit_dim=len(json.loads(paths.vocab.read_text(encoding="utf-8"))),
                    weights=(f"average of the epoch-{', '.join(map(str, train['averaged_epochs']))} weights (checkpoint averaging)"
                             if train.get("averaged_epochs") else "best checkpoint (lowest valid-subset CER)")),
         data=dict(train_human=counts.get("train_human", 0), train_synthetic=counts.get("train_synthetic", 0),
@@ -257,7 +259,8 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
             return str(o)
         raise TypeError(type(o))
 
-    (rel / "metrics.json").write_text(json.dumps(REPORT, indent=2, default=_jd, ensure_ascii=False))
+    (rel / "metrics.json").write_text(json.dumps(REPORT, indent=2, default=_jd, ensure_ascii=False),
+                                      encoding="utf-8")
 
     figs = F.make_figures(paths.log_dir, EVAL, train, cfg.MAX_POINTS, rel / "figures")
     print("figures:", figs, "->", rel / "figures")

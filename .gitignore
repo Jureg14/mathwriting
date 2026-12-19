@@ -32,7 +32,7 @@ env/
 #   mathwriting-2024-excerpt/   extracted dataset, smoke mode (cfg.dataset_name)
 #   mathwriting-2024/           extracted dataset, --mode full (2.9 GB!)
 #   mathwriting_data.tgz        covered by the *.tgz safety net below
-mathwriting_ctc/data/cache
+data
 mathwriting_ctc/data/mathwriting-2024/
 mathwriting_ctc/data/mathwriting-2024-excerpt
 tools/eink_collector/collected_samples
@@ -45,6 +45,7 @@ tools/eink_collector/collected_samples
 # --- Training / eval run outputs (paths.py: run dir) ----------
 # checkpoints/*.pt, logs/, artifacts/, hf_release/
 mathwriting_ctc/runs
+runs
 # safety net for stray model binaries anywhere in the tree :
 *.pt
 *.onnx

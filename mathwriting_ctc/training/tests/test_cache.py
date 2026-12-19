@@ -22,7 +22,8 @@ def write_split(root: Path, split: str, names_labels, key="normalizedLabel"):
     d = root / split
     d.mkdir(parents=True, exist_ok=True)
     for name, label in names_labels:
-        (d / name).write_text(INKML.format(traces=STROKE + STROKE2, key=key, label=label))
+        (d / name).write_text(INKML.format(traces=STROKE + STROKE2, key=key, label=label),
+                              encoding="utf-8")
 
 
 @pytest.fixture()
@@ -51,9 +52,9 @@ def test_zero_sample_cache_is_stale_and_repaired(tmp_path, cfg):
     load_split(tmp_path, "train", cfg, cache)
     meta = next(cache.glob("*.meta.json"))
     import json
-    doc = json.loads(meta.read_text())
+    doc = json.loads(meta.read_text(encoding="utf-8"))
     doc.update(labels=[], lengths=[], files=[])
-    meta.write_text(json.dumps(doc))
+    meta.write_text(json.dumps(doc), encoding="utf-8")
     out = load_split(tmp_path, "train", cfg, cache)           # deletes + re-parses
     assert len(out.labels) == 1
 
@@ -89,7 +90,7 @@ def test_too_few_points_is_skipped(tmp_path, cfg):
     d.mkdir()
     tiny = _trace([0, 1, 2], [0, 1, 0], [0, 20, 40])          # resamples to 2 points
     (d / "tiny.inkml").write_text(INKML.format(traces=tiny, key="normalizedLabel",
-                                               label="x^{2}+1"))   # 7 tokens > 2 - 2
+                                               label="x^{2}+1"), encoding="utf-8")   # 7 tokens > 2 - 2
     out = load_split(tmp_path, "train", cfg, tmp_path / "cache")
     assert len(out.labels) == 0 and out.skips["too_few_points"] == 1
 

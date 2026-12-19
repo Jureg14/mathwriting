@@ -250,3 +250,55 @@ per epoch via the seed, so optimisation dynamics are near-identical, but it is n
 bit-identical to the monolith's committed full run. If you want the old behaviour,
 re-add `rng.shuffle(batches)` in `mathwriting_ctc/data/dataset.py` and relax the
 `test_batch_indices_partition_and_determinism` assertion to compare sorted sizes.
+
+## I. Scorecard class-table del bug, worst-samples cut, `history` stage
+
+Three changes driven by the first real scorecard of the v2-trained model
+(35.6M params, test 20.08% greedy / 19.30% beam, stored valid CER 20.14%):
+
+1. **Bug (reporting): `class_breakdown` never counted deletions.** It iterated
+   `align_ops` results and checked `if op in d` — but `align_ops` names the op
+   `"del"` while the accumulator key is `"dele"`, so the class tables' del
+   column was 0.000 in EVERY row while the variants table showed del 0.111
+   globally (impossible). Fixed with an explicit `"del" -> "dele"` mapping +
+   regression test (`test_class_breakdown_counts_deletions`). Scoring was never
+   affected — only the per-class composition printout was wrong.
+
+2. **New cut (d): worst samples.** `scorecard.worst_samples()` dumps the k
+   highest-CER samples with ref/hyp side by side (`--worst-n`, default 12, 0
+   disables), including each sample's INPUT point count — a tiny point count
+   next to a long ref is the frame-starvation signature. Rendered as a
+   markdown table with the `|` token escaped (labels contain it).
+
+3. **New stage: `history`.** Reads `runs/<mode>/checkpoints/logs/
+   training_history.csv` and prints the per-epoch curve plus a fork verdict
+   from the slope of the last (up to) 3 valid CERs: still improving -> EXTEND
+   TRAINING (resume with larger MAX_EPOCHS); plateaued -> change the recipe;
+   flattening -> both. Pure CSV read, no torch, works on a copied `runs/` dir.
+   `--last N` limits the table; `--json` emits machine-readable rows.
+
+### Context from the MathWriting paper (v2, arXiv 2404.10690) — the recipe gap
+
+- The paper's CER **is token-level** ("a 'character' is a LaTeX token",
+  Appendix M tokenizer) — our scorecard's numbers are directly comparable.
+  Paper CTC Transformer: **5.49 test CER / 4.52 valid** at 35M params.
+- Paper training: **Adam, LR 1e-3, batch 256, 100k steps** on train+synthetic
+  (626k samples = ~41 epochs-equivalent), dropout 0.15, swish; trained from
+  scratch. Our defaults: **LR 4e-4, EFFECTIVE_BATCH 32, MAX_EPOCHS 8** = ~5x
+  less data seen, annealed to a stop. Symbols split: the paper does NOT train
+  on it; our train stage does (helps short samples, keep).
+- NOT changed silently in config: run the recipe probe with `--set`, e.g.
+  `python -m mathwriting_ctc train --mode full --set MAX_EPOCHS=32 --set EFFECTIVE_BATCH=256 --set LR=1e-3`
+  (resume from ckpt_last is automatic; the LR schedule stretches with a printed
+  warning = warm restart). Watch epoch 9+ in `training_history.csv` /
+  `python -m mathwriting_ctc history` before committing the session budget.
+
+### How this was validated
+
+```
+ruff check mathwriting_ctc tests                   # All checks passed
+pytest                                             # 151 passed (incl. 5 scorecard + 8 history new)
+python -m mathwriting_ctc scorecard --mode smoke --n 20 --decoders greedy --sources pytorch
+                                                   # worst-samples cut renders in .md + console
+history demo on synthetic curves                   # improving -> EXTEND; plateau -> probes
+```

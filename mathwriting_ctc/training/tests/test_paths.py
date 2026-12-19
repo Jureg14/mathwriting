@@ -72,7 +72,8 @@ def test_adopt_kaggle_input_picks_newest_and_ignores_smoke(tmp_path, monkeypatch
     _touch(inp / "new" / "checkpoints" / "ckpt_prev.pt", now)
     _touch(inp / "tiny" / "checkpoints_smoke" / "ckpt_last.pt", now + 100)
     (inp / "new" / "checkpoints" / "logs").mkdir()
-    (inp / "new" / "checkpoints" / "logs" / "training_history.csv").write_text("epoch\n")
+    (inp / "new" / "checkpoints" / "logs" / "training_history.csv").write_text("epoch\n",
+                                                                                  encoding="utf-8")
 
     paths, _, _ = P.resolve(Config.build("full"), platform="kaggle")
     msg = P.adopt_kaggle_input(paths)

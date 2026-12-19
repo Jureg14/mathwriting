@@ -90,7 +90,9 @@ def class_breakdown(refs, hyps, classes=None) -> list[dict]:
         ops, ed = align_ops(r, h)
         d["ed"] += ed
         for op, _, _ in ops:
-            if op in d:
+            if op == "del":            # align_ops names it "del"; the row key is "dele"
+                d["dele"] += 1
+            elif op in ("sub", "ins"):
                 d[op] += 1
     out = []
     for cl in CLASS_ORDER:
@@ -101,6 +103,33 @@ def class_breakdown(refs, hyps, classes=None) -> list[dict]:
         out.append(dict(cls=cl, n=d["n"], cer=d["ed"] / rl, exact=d["exact"] / d["n"],
                         sub=d["sub"] / rl, dele=d["dele"] / rl, ins=d["ins"] / rl))
     return out
+
+
+def _trunc(s: str, n: int) -> str:
+    return s if len(s) <= n else s[: max(1, n - 3)] + "..."
+
+
+def worst_samples(refs, hyps, k: int = 12, points=None,
+                  max_chars: int = 90) -> list[dict]:
+    """The `k` worst samples with their ref/hyp side by side — the "what exactly
+    fails" cut behind the aggregate tables. Samples with zero edits are excluded;
+    ordering is by token CER, then absolute edit count, then position.
+    `points` (optional) carries each sample's input point count, so starved
+    inputs (few points for many tokens) are visible directly in the table."""
+    rows = []
+    for i, (r, h) in enumerate(zip(refs, hyps)):
+        ed = levenshtein(r, h)
+        if ed == 0:
+            continue
+        rows.append(dict(
+            i=i, n_tokens=len(r),
+            n_points=int(points[i]) if points is not None else None,
+            ed=ed, cer=ed / max(1, len(r)),
+            ref=_trunc(" ".join(r), max_chars),
+            hyp=_trunc(" ".join(h), max_chars),
+        ))
+    rows.sort(key=lambda d: (-d["cer"], -d["ed"], d["i"]))
+    return rows[: max(0, k)]
 
 
 def bucket_breakdown(refs, hyps, n_points=None) -> list[dict]:
@@ -157,6 +186,12 @@ def quant_verdicts(rows: list[dict]) -> list[dict]:
     return out
 
 
+def _md_cell(s: str) -> str:
+    """Labels can contain the table pipe token itself (del | is a real confusion
+    pair) — escape it so the markdown table survives."""
+    return s.replace("|", "\\|")
+
+
 def render_markdown(rep: dict) -> str:
     """Human-readable one-pager. Pure formatting — the JSON is the artifact."""
     L: list[str] = []
@@ -187,7 +222,8 @@ def render_markdown(rep: dict) -> str:
     L.append("")
     for v in rep["cuts"]:
         title = {"confusion": "Top confusion pairs", "classes": "CER by expression class",
-                 "buckets": "CER by length bucket"}[v["cut"]]
+                 "buckets": "CER by length bucket",
+                 "worst": "Worst samples"}[v["cut"]]
         L.append(f"## {title} — {v['source']} / {v['decoder']}")
         L.append("")
         if v["cut"] == "confusion":
@@ -206,6 +242,14 @@ def render_markdown(rep: dict) -> str:
                 L.append(f"| {r['cls']} | {r['n']} | {r['cer'] * 100:.2f}% | "
                          f"{r['exact'] * 100:.1f}% | {r['sub']:.3f} | {r['dele']:.3f} | "
                          f"{r['ins']:.3f} |")
+        elif v["cut"] == "worst":
+            L.append("| # | tokens | points | edits | CER | ref | hyp |")
+            L.append("|---|---|---|---|---|---|---|")
+            for j, r in enumerate(v["rows"], 1):
+                pts = "—" if r.get("n_points") is None else str(r["n_points"])
+                L.append(f"| {j} | {r['n_tokens']} | {pts} | {r['ed']} | "
+                         f"{r['cer'] * 100:.0f}% | `{_md_cell(r['ref'])}` | "
+                         f"`{_md_cell(r['hyp'])}` |")
         else:
             L.append("| bucket | n | CER |")
             L.append("|---|---|---|")

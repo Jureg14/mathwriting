@@ -34,6 +34,7 @@ STAGES: dict[str, int | None] = {
     "release": None,
     "smoke": None,
     "scorecard": None,
+    "history": None,
 }
 ORDER = ["data", "train", "eval", "export", "parity", "report", "release"]
 
@@ -49,7 +50,7 @@ class NotPorted(RuntimeError):
 def _overrides(args) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     if args.config:
-        doc = json.loads(Path(args.config).read_text())
+        doc = json.loads(Path(args.config).read_text(encoding="utf-8"))
         if not isinstance(doc, dict):
             raise ConfigError("--config must be a JSON object of config keys")
         out += list(doc.items())
@@ -103,7 +104,12 @@ def build_parser() -> argparse.ArgumentParser:
                                  "on the fly when missing)")
             sp.add_argument("--decoders", default="greedy,beam", help="comma list: greedy,beam")
             sp.add_argument("--top-pairs", type=int, default=20)
+            sp.add_argument("--worst-n", type=int, default=12,
+                            help="how many worst samples to dump (0 disables the cut)")
             sp.add_argument("--out", type=Path, help="scorecard.json path (default <log-dir>/scorecard.json)")
+        if stage == "history":
+            sp.add_argument("--last", type=int, default=0,
+                            help="print only the last N epochs")
 
 
     return p
@@ -215,6 +221,12 @@ def _stage_scorecard(cfg, paths, notes, args) -> int:
     args.decoders = [d.strip() for d in args.decoders.split(",")]
     return scorecard_stage.run(cfg, paths, args)
 
+def _stage_history(cfg, paths, notes, args) -> int:
+    from .stages import history as history_stage
+    for n in notes:
+        print(f"note: {n}")
+    return history_stage.run(cfg, paths, args)
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
@@ -235,7 +247,8 @@ def main(argv: list[str] | None = None) -> int:
     handler = {"preflight": _stage_preflight, "config": _stage_config, "data": _stage_data,
            "train": _stage_train, "export": _stage_export, "parity": _stage_parity,
            "eval": _stage_eval, "report": _stage_report, "release": _stage_release,
-           "smoke": _stage_smoke, "scorecard": _stage_scorecard}[args.stage]
+           "smoke": _stage_smoke, "scorecard": _stage_scorecard,
+           "history": _stage_history}[args.stage]
     try:
         return handler(cfg, paths, notes, args)
     except Exception as e:                                       # noqa: BLE001

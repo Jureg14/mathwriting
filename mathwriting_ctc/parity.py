@@ -127,7 +127,8 @@ def write_decoder_fixtures(*, cfg: Config, vocab, tok2id, parity_dir: Path,
         parity_dir / "parity_logits.f32")
     js_rows = [dict(r, cfg=_js_names(r["cfg"])) for r in rows]
     (parity_dir / "parity_index.json").write_text(json.dumps(
-        dict(V=V, blank=BLANK, vocab=vocab, base=base_js, samples=js_rows), ensure_ascii=False))
+        dict(V=V, blank=BLANK, vocab=vocab, base=base_js, samples=js_rows),
+        ensure_ascii=False), encoding="utf-8")
     return rows
 
 
@@ -193,7 +194,8 @@ def write_feature_fixtures(cfg: Config, parity_dir: Path) -> list[dict]:
                                         f32=base64.b64encode(np.ascontiguousarray(f1, np.float32).tobytes()).decode()),
                         expectedV2=dict(T=int(len(f2)),
                                         f32=base64.b64encode(np.ascontiguousarray(f2, np.float32).tobytes()).decode())))
-    (parity_dir / "feature_fixtures.json").write_text(json.dumps(fix, indent=1))
+    (parity_dir / "feature_fixtures.json").write_text(json.dumps(fix, indent=1),
+                                                      encoding="utf-8")
     return fix
 
 
@@ -276,7 +278,7 @@ def write_harnesses(cfg: Config, parity_dir: Path, src_dir: Path) -> None:
     parity_dir = Path(parity_dir)
     parity_dir.mkdir(parents=True, exist_ok=True)
     (parity_dir / "mathwriting_ctc_decode.js").write_text(
-        (src_dir / jsassets.CANONICAL[0]).read_text(encoding="utf-8"))
+        (src_dir / jsassets.CANONICAL[0]).read_text(encoding="utf-8"), encoding="utf-8")
     web = (src_dir / jsassets.CANONICAL[1]).read_text(encoding="utf-8")
     stub, n = _ORT_IMPORT_RE.subn("const ort = null;  // stub for the Node parity test only",
                                   web, count=1)

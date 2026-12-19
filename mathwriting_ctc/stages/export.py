@@ -41,7 +41,8 @@ def run(cfg: Config, paths: RunPaths, args) -> int:
     js = emit(cfg, paths)
 
     doc = dict(export=report, js=js, environment=environment(paths), config=cfg.to_dict())
-    (paths.artifacts_dir / "export_report.json").write_text(json.dumps(doc, indent=2))
+    (paths.artifacts_dir / "export_report.json").write_text(json.dumps(doc, indent=2),
+                                                            encoding="utf-8")
     print("saved:", paths.artifacts_dir / "export_report.json")
     print("artifacts:", ", ".join(sorted(js)), "| vocab:", paths.vocab)
     return 0

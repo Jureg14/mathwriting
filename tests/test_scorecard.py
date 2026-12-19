@@ -19,6 +19,7 @@ from mathwriting_ctc.scorecard import (
     quant_verdicts,
     render_markdown,
     struct_edit_share,
+    worst_samples,
 )
 from mathwriting_ctc.training.checkpoint import load_for_inference
 
@@ -60,6 +61,53 @@ def test_class_breakdown_matches_global_cer():
     weighted = sum(r["cer"] * sum(len(t) for t in refs if classify_expression(t) == r["cls"])
                    for r in rows) / ref_len
     assert abs(weighted - token_cer(refs, hyps)) < 1e-9
+
+
+def test_class_breakdown_counts_deletions():
+    # regression: the class table counted ops named "del" into a key called
+    # "dele", so the del column was ALWAYS 0.000 (the user's v2 scorecard shows
+    # del 0.111 globally but 0.000 in every class row).
+    refs = [toks("x^{2}"), toks("y+z")]
+    hyps = [toks("x2"), toks("y+z")]     # x^{2} (5 tok) loses ^ { } -> 3 dels
+    rows = class_breakdown(refs, hyps)
+    by = {r["cls"]: r for r in rows}
+    assert by["sup_sub"]["dele"] == pytest.approx(3 / 5)
+    assert by["sup_sub"]["cer"] == pytest.approx(3 / 5)
+    assert by["simple"]["cer"] == 0.0 and by["simple"]["dele"] == 0.0
+    # composition sums back to the class CER
+    r = by["sup_sub"]
+    assert abs((r["sub"] + r["dele"] + r["ins"]) - r["cer"]) < 1e-9
+
+
+# ----------------------------------------------------------------- worst samples
+def test_worst_samples_orders_and_skips_perfect():
+    refs = [toks("a+b"), toks("\\frac{a}{b}"), toks("z")]
+    hyps = [toks("a+c"), [], toks("z")]
+    rows = worst_samples(refs, hyps, k=5, points=[100, 200, 50])
+    assert [r["i"] for r in rows] == [1, 0]              # perfect sample excluded
+    assert rows[0]["cer"] == 1.0 and rows[0]["n_points"] == 200
+    assert rows[0]["ref"].startswith("\\frac { a")       # token-joined, readable
+    assert rows[1]["cer"] == pytest.approx(1 / 3)
+
+
+def test_worst_samples_truncates_long_labels():
+    r = list("abcdefghij") * 20
+    rows = worst_samples([r], [[]], k=1, max_chars=30)
+    assert len(rows[0]["ref"]) == 30 and rows[0]["ref"].endswith("...")
+
+
+def test_render_markdown_worst_cut_escapes_pipes():
+    rep = dict(meta=dict(ckpt_path="x.pt", ckpt_name="x.pt", ckpt_source="v2",
+                         epoch=3, stored_cer=0.4, warnings=[], split="test",
+                         n=2, ref_tokens=10, seed=49, vocab_size=5, params_m=0.1,
+                         device="cpu"),
+               variants=[dict(source="pytorch", decoder="greedy", cer=0.2, exact=0.5,
+                              sub=0.1, dele=0.05, ins=0.05, balanced=0.9)],
+               verdicts=[], cuts=[dict(cut="worst", source="pytorch", decoder="greedy",
+                                       rows=[dict(i=3, n_tokens=5, n_points=120, ed=2,
+                                                  cer=0.4, ref="a | b", hyp="a b")])])
+    md = render_markdown(rep)
+    assert "Worst samples" in md and "a \\| b" in md and "120" in md
 
 
 # --------------------------------------------------------------------------- cut (a)
