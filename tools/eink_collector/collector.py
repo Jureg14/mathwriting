@@ -32,7 +32,7 @@ import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlsplit
 from xml.sax.saxutils import escape  # noqa: F401  (re-exported for export_inkml)
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -146,6 +146,20 @@ def load_prompts(path: Path) -> tuple[list[dict], list[str]]:
     return items, group_names
 
 
+def normalize_label(label: str) -> str:
+    """Label as written to InkML's <annotation type="normalizedLabel">.
+
+    The prompts are already written in MathWriting's canonical notation, so
+    this is the identity. It lives here so that the data viewer in the page and
+    export_inkml.py always agree; if you ever need a real normalizer, change it
+    in this one place.
+    """
+    return label
+
+
+SAFE_ID = re.compile(r"[A-Za-z0-9_+\-^={}().,]+")   # what slugify()/next_id() can produce
+
+
 def slugify(label: str) -> str:
     """ASCII-safe, filename-friendly slug of the label (best effort)."""
     s = label.strip()
@@ -214,6 +228,50 @@ class Collector:
         return line["file"], total
 
     # -- reading ------------------------------------------------------------
+    def list_samples(self, offset: int = 0, limit: int = 40, q: str = "") -> dict:
+        """Newest-first page of collected samples (with strokes) for the viewer.
+
+        `q` keeps only samples whose label contains it (case-insensitive).
+        """
+        rows: list[dict] = []
+        if self.manifest.exists():
+            needle = q.lower()
+            with open(self.manifest, encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if needle and needle not in str(row.get("label", "")).lower():
+                        continue
+                    rows.append(row)
+        rows.reverse()
+        out = []
+        for row in rows[offset:offset + limit]:
+            label = str(row.get("label", ""))
+            sid = str(row.get("id", ""))
+            strokes = None
+            if SAFE_ID.fullmatch(sid):
+                try:
+                    with open(self.samples_dir / f"{sid}.json", encoding="utf-8") as f:
+                        rec = json.load(f)
+                    strokes = [[[round(pt["x"], 1), round(pt["y"], 1)] for pt in st]
+                               for st in rec.get("strokes", [])]
+                except (OSError, ValueError, KeyError, TypeError):
+                    strokes = None            # file missing/corrupt: row still listed
+            out.append({
+                "id": sid,
+                "label": label,
+                "normalized_label": normalize_label(label),
+                "display": DISPLAY_FALLBACKS.get(label, label),
+                "group": row.get("group"),
+                "n_strokes": row.get("n_strokes"),
+                "n_points": row.get("n_points"),
+                "saved_at": row.get("saved_at"),
+                "strokes": strokes,
+            })
+        return {"total": len(rows), "offset": offset, "samples": out}
+
     def stats(self) -> dict:
         total = 0
         per_label: dict[str, int] = {}
@@ -357,7 +415,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- routes -------------------------------------------------------------
     def do_GET(self) -> None:
-        path = self.path.split("?", 1)[0].rstrip("/") or "/"
+        parts = urlsplit(self.path)
+        path = parts.path.rstrip("/") or "/"
         if path in ("/", "/index.html"):
             # read on every request so edits to index.html show up on refresh
             self._send(200, self.index_path.read_bytes(), "text/html; charset=utf-8")
@@ -373,6 +432,19 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"items": items, "groups": groups})
         elif path == "/api/stats":
             self._json(200, self.collector.stats())
+        elif path == "/api/samples":
+            qs = parse_qs(parts.query)
+
+            def num(name: str, default: int, lo: int, hi: int) -> int:
+                try:
+                    return max(lo, min(hi, int(qs.get(name, [default])[0])))
+                except (TypeError, ValueError):
+                    return default
+
+            self._json(200, self.collector.list_samples(
+                offset=num("offset", 0, 0, 10**9),
+                limit=num("limit", 40, 1, 200),
+                q=qs.get("q", [""])[0][:100]))
         elif path == "/api/health":
             self._json(200, {"ok": True})
         else:

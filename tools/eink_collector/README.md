@@ -34,6 +34,21 @@ all work. Mouse and touch also work.
   stroke — handy on a tablet without a keyboard).
 - **Keys**: `Enter` = Done, `R` = Retry, `S` = Skip, `Ctrl+Z` = remove last
   stroke.
+- **Data button** (bottom left): opens a full-screen table of everything
+  collected so far, newest first: the **rendered e-ink** (a thumbnail redrawn
+  from the saved strokes, cropped to the ink), the **label**, the **normalized
+  label** (what `export_inkml.py` writes to `<annotation type="normalizedLabel">`),
+  the label rendered as LaTeX for a quick side-by-side check, and details
+  (group, strokes, points, time). Use the filter box to find one label and
+  `Load more` for older samples. `Esc` or `Close` returns to the whiteboard
+  (Enter/R/S are disabled while the table is open, so nothing is saved by
+  accident). The normalizer lives in `normalize_label()` in `collector.py`; the
+  viewer and the exporter share it.
+- **Dots** (`.`, `,`, the dots of `%`, `i`, `:`): nothing is filtered out, every
+  stroke the pen reports is saved, even a single-point tap. A finished tap or a
+  tiny scribble is *drawn* as a solid dot so it is always visible; the saved
+  points are untouched. The server log prints `strokes=N points=M` for every
+  save if you want to confirm.
 - **Group dropdown** (bottom left): practise only one group, e.g. just `greek`.
 - Prompts are ordered **least-collected first** (ties shuffled) every time the
   page loads, so each session automatically fills the gaps left by earlier
