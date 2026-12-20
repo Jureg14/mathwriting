@@ -34,6 +34,7 @@ preflight -> data -> train -> export -> parity -> eval -> report -> release
 | `report` | CPU | error analysis, mining, metrics.json, figures — rebuilt entirely from disk |
 | `release` | CPU+node | hash-verified copies into `hf_release/`, parity gate, model card |
 | `scorecard` | CPU | baseline-weakness cuts on ANY checkpoint (v2 or old notebook ckpt): confusion pairs, CER by expression class, fp32->int8 + greedy->beam verdicts |
+| `einktest` | CPU | score ANY checkpoint against samples collected with `tools/eink_collector`: per-sample label vs prediction, CER by prompt group / class / length, confusion pairs — needs NO dataset |
 | `smoke` | any | the whole pipeline on the 1.5 MB excerpt |
 
 ```bash
@@ -41,6 +42,8 @@ python -m mathwriting_ctc smoke                                # the excerpt, en
 python -m mathwriting_ctc preflight --mode full                # before a Kaggle commit
 python -m mathwriting_ctc train --mode full --set MAX_EPOCHS=6
 python -m mathwriting_ctc scorecard --mode smoke               # offline CPU; add --ckpt for old checkpoints
+python -m mathwriting_ctc einktest --mode full \
+    --samples tools/eink_collector/collected_samples           # e-ink QA on your own handwriting
 ```
 
 Kaggle driver: `notebooks/train_kaggle.ipynb` (pin the tag in its pip cell).
@@ -84,6 +87,33 @@ Kaggle driver: `notebooks/train_kaggle.ipynb` (pin the tag in its pip cell).
 - cache tag scheme + fp16 flat store (monolith caches keep working)
 - CSV/JSONL schemas in `logs/` (the report stage and downstream tools parse them)
 - canonical JS in `src/` — the pipeline copies and verifies, it never edits
+
+## Testing on your own e-ink samples
+
+`tools/eink_collector/collector.py` saves (prompt, ink) pairs as JSON with the
+label already in MathWriting ground-truth notation, so the prompts tokenize
+straight into reference tokens. The `einktest` stage scores any checkpoint
+against those files directly — no dataset download, no cache:
+
+```bash
+python -m mathwriting_ctc einktest --mode full \
+    --samples tools/eink_collector/collected_samples \
+    --ckpt runs/full/checkpoints/ckpt_best.pt
+```
+
+Each sample is preprocessed with the CHECKPOINT's own pipeline
+(`data.preprocess.preprocess_ink`), then decoded with greedy and beam+stack
+(add the exported ONNX artifacts with `--sources pytorch,onnx_int8`; missing
+ONNX files are exported on the fly). Outputs in the run's log dir:
+`eink_test.json` (full report), `eink_test.md` (one-pager),
+`eink_test_predictions.jsonl` (label vs prediction per sample). Useful flags:
+`--filter sqrt` (label substring), `--limit 50`, `--render 12` (PNG contact
+sheet of the worst samples), `--show all|none`, `--json`, `--device cuda`.
+
+Two per-sample health flags matter on personal data: reference tokens that are
+not in the checkpoint's vocab (they can never be predicted — extend prompts.json
+or retrain) and labels longer than MAX_LABEL_TOKENS (longer than any training
+target). Both are counted in the report instead of silently distorting CER.
 
 ## Development
 

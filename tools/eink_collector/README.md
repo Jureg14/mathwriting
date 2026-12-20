@@ -146,6 +146,31 @@ MathWriting dataset (`X Y T` points, `<annotation type="label">` and
 layout) can ingest a collected split directly, e.g. as
 `data/mathwriting-eink/collected/*.inkml`.
 
+## Testing a trained model on collected samples
+
+You do not need the InkML export to evaluate: from the repo root (the checkout
+that contains `mathwriting_ctc/`), the `einktest` stage scores any checkpoint
+against the collected JSONs directly — no dataset download, no cache:
+
+```
+python -m mathwriting_ctc einktest --mode full \
+    --samples tools/eink_collector/collected_samples \
+    --ckpt runs/full/checkpoints/ckpt_best.pt
+```
+
+The stage preprocesses every sample with the same pipeline the model was
+trained on (`data.preprocess.preprocess_ink`), decodes it (greedy + beam+stack;
+`--sources pytorch,onnx_int8` adds the exported ONNX variants) and writes
+`eink_test.json`, `eink_test.md` and `eink_test_predictions.jsonl`
+(label vs prediction for every sample) to `runs/<mode>/checkpoints/logs/`.
+The console shows CER per prompt group (digits / greek / expressions / ...),
+the top confusion pairs and the worst samples. `--render 12` additionally
+draws a PNG contact sheet of the worst samples' ink — the fastest way to spot
+e-ink capture problems (thin strokes, shifted baseline, clipped ink). OOV
+reference tokens and labels over MAX_LABEL_TOKENS are flagged per sample
+instead of silently distorting CER. See the "Testing on your own e-ink
+samples" section in the repo README for all flags.
+
 ## Collecting on a real e-ink device (optional)
 
 If your e-ink tablet has a browser, serve on the LAN and open the page on the

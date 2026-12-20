@@ -1,0 +1,154 @@
+--- a/mathwriting_ctc/cli.py
++++ b/mathwriting_ctc/cli.py
+@@ -35,6 +35,7 @@
+     "smoke": None,
+     "scorecard": None,
+     "history": None,
++    "einktest": None,
+ }
+ ORDER = ["data", "train", "eval", "export", "parity", "report", "release"]
+ 
+@@ -110,6 +111,32 @@
+         if stage == "history":
+             sp.add_argument("--last", type=int, default=0,
+                             help="print only the last N epochs")
++        if stage == "einktest":
++            sp.add_argument("--samples", type=Path, required=True,
++                            help="eink_collector output directory (manifest.jsonl + samples/), "
++                                 "the samples/ dir, or one sample JSON")
++            sp.add_argument("--ckpt", type=Path,
++                            help="checkpoint to test (default: <run-dir>/checkpoints/ckpt_best.pt; "
++                                 "old notebook-era checkpoints are loaded for scoring too)")
++            sp.add_argument("--filter", default="",
++                            help="only samples whose label contains this substring "
++                                 "(case-insensitive, like the collector's viewer)")
++            sp.add_argument("--limit", type=int,
++                            help="cap the number of samples (after --filter)")
++            sp.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
++            sp.add_argument("--sources", default="auto",
++                            help="comma list: pytorch,onnx,onnx_fp32,onnx_int8 or 'auto' "
++                                 "(pytorch + ONNX, exported on the fly when missing)")
++            sp.add_argument("--decoders", default="greedy,beam", help="comma list: greedy,beam")
++            sp.add_argument("--top-pairs", type=int, default=20)
++            sp.add_argument("--worst-n", type=int, default=12,
++                            help="how many worst samples to dump (0 disables the cut)")
++            sp.add_argument("--show", default="auto", choices=("auto", "all", "none"),
++                            help="per-sample truth|prediction lines (auto = all when <=40 samples)")
++            sp.add_argument("--render", type=int, default=0,
++                            help="render a PNG contact sheet of the N worst samples (0 = off)")
++            sp.add_argument("--out", type=Path,
++                            help="eink_test.json path (default <log-dir>/eink_test.json)")
+ 
+ 
+     return p
+@@ -227,6 +254,14 @@
+         print(f"note: {n}")
+     return history_stage.run(cfg, paths, args)
+ 
++def _stage_einktest(cfg, paths, notes, args) -> int:
++    from .stages import einktest as einktest_stage
++    for n in notes:
++        print(f"note: {n}")
++    args.sources = [s.strip() for s in args.sources.split(",")]
++    args.decoders = [d.strip() for d in args.decoders.split(",")]
++    return einktest_stage.run(cfg, paths, args)
++
+ def main(argv: list[str] | None = None) -> int:
+     argv = list(sys.argv[1:] if argv is None else argv)
+     parser = build_parser()
+@@ -248,7 +283,7 @@
+            "train": _stage_train, "export": _stage_export, "parity": _stage_parity,
+            "eval": _stage_eval, "report": _stage_report, "release": _stage_release,
+            "smoke": _stage_smoke, "scorecard": _stage_scorecard,
+-           "history": _stage_history}[args.stage]
++           "history": _stage_history, "einktest": _stage_einktest}[args.stage]
+     try:
+         return handler(cfg, paths, notes, args)
+     except Exception as e:                                       # noqa: BLE001
+--- a/README.md
++++ b/README.md
+@@ -34,6 +34,7 @@
+ | `report` | CPU | error analysis, mining, metrics.json, figures — rebuilt entirely from disk |
+ | `release` | CPU+node | hash-verified copies into `hf_release/`, parity gate, model card |
+ | `scorecard` | CPU | baseline-weakness cuts on ANY checkpoint (v2 or old notebook ckpt): confusion pairs, CER by expression class, fp32->int8 + greedy->beam verdicts |
++| `einktest` | CPU | score ANY checkpoint against samples collected with `tools/eink_collector`: per-sample label vs prediction, CER by prompt group / class / length, confusion pairs — needs NO dataset |
+ | `smoke` | any | the whole pipeline on the 1.5 MB excerpt |
+ 
+ ```bash
+@@ -41,6 +42,8 @@
+ python -m mathwriting_ctc preflight --mode full                # before a Kaggle commit
+ python -m mathwriting_ctc train --mode full --set MAX_EPOCHS=6
+ python -m mathwriting_ctc scorecard --mode smoke               # offline CPU; add --ckpt for old checkpoints
++python -m mathwriting_ctc einktest --mode full \
++    --samples tools/eink_collector/collected_samples           # e-ink QA on your own handwriting
+ ```
+ 
+ Kaggle driver: `notebooks/train_kaggle.ipynb` (pin the tag in its pip cell).
+@@ -85,6 +88,33 @@
+ - CSV/JSONL schemas in `logs/` (the report stage and downstream tools parse them)
+ - canonical JS in `src/` — the pipeline copies and verifies, it never edits
+ 
++## Testing on your own e-ink samples
++
++`tools/eink_collector/collector.py` saves (prompt, ink) pairs as JSON with the
++label already in MathWriting ground-truth notation, so the prompts tokenize
++straight into reference tokens. The `einktest` stage scores any checkpoint
++against those files directly — no dataset download, no cache:
++
++```bash
++python -m mathwriting_ctc einktest --mode full \
++    --samples tools/eink_collector/collected_samples \
++    --ckpt runs/full/checkpoints/ckpt_best.pt
++```
++
++Each sample is preprocessed with the CHECKPOINT's own pipeline
++(`data.preprocess.preprocess_ink`), then decoded with greedy and beam+stack
++(add the exported ONNX artifacts with `--sources pytorch,onnx_int8`; missing
++ONNX files are exported on the fly). Outputs in the run's log dir:
++`eink_test.json` (full report), `eink_test.md` (one-pager),
++`eink_test_predictions.jsonl` (label vs prediction per sample). Useful flags:
++`--filter sqrt` (label substring), `--limit 50`, `--render 12` (PNG contact
++sheet of the worst samples), `--show all|none`, `--json`, `--device cuda`.
++
++Two per-sample health flags matter on personal data: reference tokens that are
++not in the checkpoint's vocab (they can never be predicted — extend prompts.json
++or retrain) and labels longer than MAX_LABEL_TOKENS (longer than any training
++target). Both are counted in the report instead of silently distorting CER.
++
+ ## Development
+ 
+ ```bash
+--- a/tools/eink_collector/README.md
++++ b/tools/eink_collector/README.md
+@@ -146,6 +146,31 @@
+ layout) can ingest a collected split directly, e.g. as
+ `data/mathwriting-eink/collected/*.inkml`.
+ 
++## Testing a trained model on collected samples
++
++You do not need the InkML export to evaluate: from the repo root (the checkout
++that contains `mathwriting_ctc/`), the `einktest` stage scores any checkpoint
++against the collected JSONs directly — no dataset download, no cache:
++
++```
++python -m mathwriting_ctc einktest --mode full \
++    --samples tools/eink_collector/collected_samples \
++    --ckpt runs/full/checkpoints/ckpt_best.pt
++```
++
++The stage preprocesses every sample with the same pipeline the model was
++trained on (`data.preprocess.preprocess_ink`), decodes it (greedy + beam+stack;
++`--sources pytorch,onnx_int8` adds the exported ONNX variants) and writes
++`eink_test.json`, `eink_test.md` and `eink_test_predictions.jsonl`
++(label vs prediction for every sample) to `runs/<mode>/checkpoints/logs/`.
++The console shows CER per prompt group (digits / greek / expressions / ...),
++the top confusion pairs and the worst samples. `--render 12` additionally
++draws a PNG contact sheet of the worst samples' ink — the fastest way to spot
++e-ink capture problems (thin strokes, shifted baseline, clipped ink). OOV
++reference tokens and labels over MAX_LABEL_TOKENS are flagged per sample
++instead of silently distorting CER. See the "Testing on your own e-ink
++samples" section in the repo README for all flags.
++
+ ## Collecting on a real e-ink device (optional)
+ 
+ If your e-ink tablet has a browser, serve on the LAN and open the page on the

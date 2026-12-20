@@ -35,6 +35,7 @@ STAGES: dict[str, int | None] = {
     "smoke": None,
     "scorecard": None,
     "history": None,
+    "einktest": None,
 }
 ORDER = ["data", "train", "eval", "export", "parity", "report", "release"]
 
@@ -110,6 +111,32 @@ def build_parser() -> argparse.ArgumentParser:
         if stage == "history":
             sp.add_argument("--last", type=int, default=0,
                             help="print only the last N epochs")
+        if stage == "einktest":
+            sp.add_argument("--samples", type=Path, required=True,
+                            help="eink_collector output directory (manifest.jsonl + samples/), "
+                                 "the samples/ dir, or one sample JSON")
+            sp.add_argument("--ckpt", type=Path,
+                            help="checkpoint to test (default: <run-dir>/checkpoints/ckpt_best.pt; "
+                                 "old notebook-era checkpoints are loaded for scoring too)")
+            sp.add_argument("--filter", default="",
+                            help="only samples whose label contains this substring "
+                                 "(case-insensitive, like the collector's viewer)")
+            sp.add_argument("--limit", type=int,
+                            help="cap the number of samples (after --filter)")
+            sp.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
+            sp.add_argument("--sources", default="auto",
+                            help="comma list: pytorch,onnx,onnx_fp32,onnx_int8 or 'auto' "
+                                 "(pytorch + ONNX, exported on the fly when missing)")
+            sp.add_argument("--decoders", default="greedy,beam", help="comma list: greedy,beam")
+            sp.add_argument("--top-pairs", type=int, default=20)
+            sp.add_argument("--worst-n", type=int, default=12,
+                            help="how many worst samples to dump (0 disables the cut)")
+            sp.add_argument("--show", default="auto", choices=("auto", "all", "none"),
+                            help="per-sample truth|prediction lines (auto = all when <=40 samples)")
+            sp.add_argument("--render", type=int, default=0,
+                            help="render a PNG contact sheet of the N worst samples (0 = off)")
+            sp.add_argument("--out", type=Path,
+                            help="eink_test.json path (default <log-dir>/eink_test.json)")
 
 
     return p
@@ -227,6 +254,14 @@ def _stage_history(cfg, paths, notes, args) -> int:
         print(f"note: {n}")
     return history_stage.run(cfg, paths, args)
 
+def _stage_einktest(cfg, paths, notes, args) -> int:
+    from .stages import einktest as einktest_stage
+    for n in notes:
+        print(f"note: {n}")
+    args.sources = [s.strip() for s in args.sources.split(",")]
+    args.decoders = [d.strip() for d in args.decoders.split(",")]
+    return einktest_stage.run(cfg, paths, args)
+
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
@@ -248,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
            "train": _stage_train, "export": _stage_export, "parity": _stage_parity,
            "eval": _stage_eval, "report": _stage_report, "release": _stage_release,
            "smoke": _stage_smoke, "scorecard": _stage_scorecard,
-           "history": _stage_history}[args.stage]
+           "history": _stage_history, "einktest": _stage_einktest}[args.stage]
     try:
         return handler(cfg, paths, notes, args)
     except Exception as e:                                       # noqa: BLE001
