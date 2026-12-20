@@ -1,214 +1,950 @@
 {
- "digits": ["0 ","1 ","2 ","3 ","4 ","5 ","6 ","7 ","8 ","9 "],
- "numbers": [
-  "10 ","12 ","42 ","100 ","256 ","1024 ","2026 ","3.14 ","0.5 ","0.001 ","-7 ","-0.25 ","+9 ",
-  "1,000 ","1{,}024 ","50\\% ","12\\% ","10^{-3} ","2.5\\times10^{4} ","6.02\\times10^{23} ",
-  "\\frac{3}{4} ","2\\frac{1}{2} ","\\pm 3 ","-\\frac{5}{2} ","1:2 ","3\\!:\\!4 "
- ],
- "lowercase": [
-  "a ","b ","c ","d ","e ","f ","g ","h ","i ","j ","k ","l ","m ",
-  "n ","o ","p ","q ","r ","s ","t ","u ","v ","w ","x ","y ","z "
- ],
- "uppercase": [
-  "A ","B ","C ","D ","E ","F ","G ","H ","I ","J ","K ","L ","M ",
-  "N ","O ","P ","Q ","R ","S ","T ","U ","V ","W ","X ","Y ","Z "
- ],
- "greek": [
-  "\\alpha ","\\beta ","\\gamma ","\\delta ","\\epsilon ","\\varepsilon ","\\zeta ","\\eta ",
-  "\\theta ","\\vartheta ","\\iota ","\\kappa ","\\lambda ","\\mu ","\\nu ","\\xi ","\\pi ",
-  "\\varpi ","\\rho ","\\varrho ","\\sigma ","\\varsigma ","\\tau ","\\upsilon ","\\phi ",
-  "\\varphi ","\\chi ","\\psi ","\\omega ",
-  "\\Gamma ","\\Delta ","\\Theta ","\\Lambda ","\\Xi ","\\Pi ","\\Sigma ","\\Upsilon ",
-  "\\Phi ","\\Psi ","\\Omega "
- ],
- "operators": [
-  "+ ","- ","= ","< ","> ","( ",") ","[ ","] ","{ ","} ",", ",". ","/ ","! ","| ","% ","~ ","^ ",
-  ": ",";",
-  "\\times ","\\div ","\\pm ","\\mp ","\\cdot ","\\ast ","\\star ","\\circ ","\\bullet ",
-  "\\leq ","\\geq ","\\neq ","\\approx ","\\equiv ","\\sim ","\\simeq ","\\cong ","\\propto ",
-  "\\ll ","\\gg ","\\doteq ",
-  "\\oplus ","\\ominus ","\\otimes ","\\odot ",
-  "\\angle ","\\triangle ","\\perp ","\\parallel ","\\mid ",
-  "\\cdots ","\\ldots ","\\vdots ","\\ddots ","\\prime ",
-  "\\partial ","\\nabla ","\\infty ","\\hbar ","\\ell ","\\Re ","\\Im ","\\aleph ",
-  "\\% ","\\{ ","\\} ","\\| "
- ],
- "sets_logic": [
-  "\\in ","\\notin ","\\ni ","\\subset ","\\subseteq ","\\supset ","\\supseteq ",
-  "\\cup ","\\cap ","\\setminus ","\\emptyset ","\\varnothing ",
-  "\\forall ","\\exists ","\\nexists ","\\neg ","\\land ","\\lor ","\\wedge ","\\vee ",
-  "\\therefore ","\\because ","\\top ","\\bot ","\\vdash ",
-  "\\mathbb{N} ","\\mathbb{Z} ","\\mathbb{Q} ","\\mathbb{R} ","\\mathbb{C} "
- ],
- "arrows": [
-  "\\to ","\\rightarrow ","\\leftarrow ","\\Rightarrow ","\\Leftarrow ",
-  "\\leftrightarrow ","\\Leftrightarrow ","\\mapsto ","\\longrightarrow ",
-  "\\uparrow ","\\downarrow ","\\nearrow ","\\searrow ","\\rightleftharpoons ",
-  "\\implies ","\\iff ","\\xrightarrow{f} "
- ],
- "functions": [
-  "\\sin ","\\cos ","\\tan ","\\cot ","\\sec ","\\csc ",
-  "\\arcsin ","\\arccos ","\\arctan ","\\sinh ","\\cosh ","\\tanh ",
-  "\\log ","\\ln ","\\lg ","\\exp ","\\lim ","\\max ","\\min ","\\sup ","\\inf ",
-  "\\det ","\\dim ","\\ker ","\\deg ","\\gcd ","\\arg ",
-  "\\sin^{2}x ","\\log_{2}n ","\\ln|x| ","\\tan^{-1}x ",
-  "\\operatorname{tr}(A) ","\\operatorname{sgn}(x) "
- ],
- "accents": [
-  "\\hat{x} ","\\bar{x} ","\\tilde{x} ","\\vec{v} ","\\dot{x} ","\\ddot{x} ",
-  "\\hat{\\beta} ","\\bar{X} ","\\tilde{f} ","\\vec{F} ","\\dot{m} ","\\ddot{q} ",
-  "\\widehat{ABC} ","\\widetilde{xy} ","\\overline{AB} ","\\underline{ab} ",
-  "\\overrightarrow{AB} ","\\overleftarrow{BA} ","\\mathring{A} ",
-  "\\overbrace{a+b} ","\\underbrace{x+y} ","\\hat{y}_{i} ","\\bar{x}^{2} "
- ],
- "styles": [
-  "\\mathbb{E} ","\\mathcal{L} ","\\mathcal{F} ","\\mathfrak{g} ",
-  "\\mathbf{v} ","\\mathrm{d} ","\\text{if } x>0 ","\\text{ s.t. }",
-  "\\boldsymbol{\\theta} ","\\mathbf{A}^{-1} "
- ],
- "big_operators": [
-  "\\sum ","\\prod ","\\int ","\\iint ","\\iiint ","\\oint ",
-  "\\bigcup ","\\bigcap ","\\bigoplus ","\\bigotimes ",
-  "\\sum_{i=1}^{n} ","\\sum_{n=0}^{\\infty} ","\\prod_{k=1}^{m} ",
-  "\\int_{a}^{b} ","\\int_{0}^{\\infty} ","\\oint_{C} ","\\lim_{x\\to 0} ",
-  "\\lim_{n\\to\\infty} ","\\max_{1\\le i\\le n} ","\\bigcup_{i=1}^{n}A_{i} "
- ],
- "structures": [
-  "\\frac{1}{2} ","\\frac{a}{b} ","\\frac{x^{2}}{2} ","\\frac{dy}{dx} ",
-  "\\frac{a+b}{c-d} ","\\frac{\\frac{1}{x}}{2} ","\\frac{1}{1+\\frac{1}{x}} ",
-  "\\dfrac{3}{5} ","\\tfrac{3}{5} ","1/2 ",
-  "\\sqrt{2} ","\\sqrt{x+1} ","\\sqrt[3]{8} ","\\sqrt[n]{x} ","\\sqrt{x^{2}+y^{2}} ",
-  "\\sqrt{\\frac{a}{b}} ",
-  "x^{2} ","x_{i} ","x_{i}^{2} ","a_{1}+a_{2} ","t_{0} ","x_{n+1} ","a_{ij} ",
-  "x^{2n+1} ","e^{-x^{2}} ","2^{2^{n}} ","x_{i_{k}} ","{}^{14}\\mathrm{C} ",
-  "f'(x) ","f''(x) ","y^{(n)} ","x^{\\top} ","A^{\\mathsf{T}} ",
-  "|x| ","\\|v\\| ","\\left|x\\right| ","\\lfloor x\\rfloor ","\\lceil x\\rceil ",
-  "\\langle u,v\\rangle ","\\left(\\frac{a}{b}\\right) ","\\left[\\frac{x+1}{2}\\right] ",
-  "\\left\\{x\\in\\mathbb{R}:x>0\\right\\} ","\\binom{n}{k} ","\\binom{10}{3} ",
-  "\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix} ",
-  "\\begin{bmatrix}1 & 0\\\\ 0 & 1\\end{bmatrix} ",
-  "\\begin{vmatrix}a & b\\\\ c & d\\end{vmatrix} ",
-  "\\begin{cases}x, & x\\ge 0\\\\ -x, & x<0\\end{cases} ",
-  "\\begin{aligned}x &= 2\\\\ y &= 3\\end{aligned} ",
-  "f(x)=\\begin{cases}1, & x>0\\\\ 0, & x\\le 0\\end{cases} ",
-  "\\underbrace{1+2+\\cdots+n}_{n(n+1)/2} ",
-  "\\overset{?}{=} ","\\stackrel{\\text{def}}{=} "
- ],
- "expressions": [
-  "1+1=2 ","2+3=5 ","7-4=3 ","3\\times4=12 ","6/2=3 ","x+y=7 ","y=2x+1 ","y=mx+b ",
-  "2^{n} ","e^{x} ","x^{2}+y^{2}=z^{2} ","a^{2}+b^{2}=c^{2} ",
-  
-  "\\sin(x) ","\\cos(\\theta) ","\\tan(x) ","\\ln(x) ","\\log(x) ",
-  "f(x)=x^{2} ","\\pi\\approx3.14 ","45^{\\circ} ","n >0 ","x\\leq5 ",
-  "a\\neq b ","a\\rightarrow b ","p\\propto1/s ",
-  "\\alpha+\\beta=\\gamma ","\\sum_{i=1}^{n}x_{i} ","\\int_{0}^{1}xdx "
- ],
- "algebra": [
-  "2x+3=11 ","5x-7=3x+9 ","x^{2}-5x+6=0 ",
-  "x=\\frac{-b\\pm\\sqrt{b^{2}-4ac}}{2a} ",
-  "(a+b)^{2}=a^{2}+2ab+b^{2} ","a^{2}-b^{2}=(a+b)(a-b) ","(x+1)(x-1)=x^{2}-1 ",
-  "\\frac{x}{3}+\\frac{1}{2}=1 ","\\frac{2}{x}=\\frac{3}{x+1} ",
-  "|x-2|<5 ","-3\\le x<4 ","x^{2}+y^{2}=25 ","y=\\frac{1}{x} ",
-  "f(x)=2x^{2}-3x+1 ","f(g(x)) ","f^{-1}(x) ",
-  "a^{m}a^{n}=a^{m+n} ","\\log(ab)=\\log a+\\log b ","\\log_{2}8=3 ","e^{\\ln x}=x ",
-  "2^{10}=1024 ","\\sqrt{16}=4 ","\\sqrt[3]{27}=3 ",
-  "i^{2}=-1 ","z=a+bi ","|z|=\\sqrt{a^{2}+b^{2}} ",
-  "n!=n(n-1)! ","0!=1 ","\\binom{n}{k}=\\frac{n!}{k!(n-k)!} ",
-  "\\sum_{k=1}^{n}k=\\frac{n(n+1)}{2} ",
-  "a_{n}=a_{1}+(n-1)d ","S_{n}=\\frac{a(1-r^{n})}{1-r} ",
-  "x\\equiv 3\\pmod{7} ","a\\mid b ","\\gcd(12,18)=6 ",
-  "x\\in\\mathbb{R} ","A\\cup B ","A\\cap B=\\emptyset ","\\{1,2,3\\} ",
-  "\\forall x>0 ","\\exists n\\in\\mathbb{N} ","A\\subseteq B "
- ],
- "calculus": [
-  "\\frac{dy}{dx}=2x ","\\frac{d}{dx}x^{n}=nx^{n-1} ",
-  "\\frac{\\partial f}{\\partial x} ","\\frac{\\partial^{2}u}{\\partial t^{2}} ",
-  "\\nabla f ","\\nabla\\cdot\\vec{F} ","\\nabla\\times\\vec{B} ",
-  "\\int x^{2}dx=\\frac{x^{3}}{3}+C ","\\int_{0}^{1}x\\,dx=\\frac{1}{2} ",
-  "\\int_{0}^{\\pi}\\sin x\\,dx=2 ","\\int e^{-x^{2}}dx ",
-  "\\int_{-\\infty}^{\\infty}e^{-x^{2}}dx=\\sqrt{\\pi} ",
-  "\\int u\\,dv=uv-\\int v\\,du ",
-  "\\lim_{x\\to 0}\\frac{\\sin x}{x}=1 ",
-  "\\lim_{n\\to\\infty}(1+\\frac{1}{n})^{n}=e ",
-  "\\sum_{n=0}^{\\infty}x^{n}=\\frac{1}{1-x} ",
-  "\\sum_{n=1}^{\\infty}\\frac{1}{n^{2}}=\\frac{\\pi^{2}}{6} ",
-  "e^{x}=\\sum_{n=0}^{\\infty}\\frac{x^{n}}{n!} ",
-  "f'(x)=\\lim_{h\\to 0}\\frac{f(x+h)-f(x)}{h} ",
-  "\\frac{d}{dx}\\sin x=\\cos x ","\\frac{d}{dx}\\ln x=\\frac{1}{x} ",
-  "(fg)'=f'g+fg' ","\\left(\\frac{f}{g}\\right)'=\\frac{f'g-fg'}{g^{2}} ",
-  "\\frac{dy}{dx}=ky ","y''+y=0 ",
-  "\\frac{\\partial u}{\\partial t}=k\\nabla^{2}u ",
-  "\\oint_{C}\\vec{F}\\cdot d\\vec{r} ","\\iint_{D}f(x,y)\\,dA ",
-  "\\Delta x\\to 0 ","\\frac{d^{2}y}{dx^{2}}>0 "
- ],
- "linear_algebra": [
-  "A\\vec{x}=\\vec{b} ",
-  "\\vec{u}\\cdot\\vec{v}=|u||v|\\cos\\theta ",
-  "\\vec{a}\\times\\vec{b} ","\\det(A)=ad-bc ",
-  "A^{-1}=\\frac{1}{ad-bc}\\begin{pmatrix}d & -b\\\\ -c & a\\end{pmatrix} ",
-  "AB\\neq BA ","A^{\\top}A=I ","A\\vec{v}=\\lambda\\vec{v} ","\\det(A-\\lambda I)=0 ",
-  "\\operatorname{tr}(A)=a_{11}+a_{22} ",
-  "\\|\\vec{v}\\|=\\sqrt{x^{2}+y^{2}+z^{2}} ","\\hat{n}=\\frac{\\vec{v}}{\\|\\vec{v}\\|} ",
-  "\\begin{pmatrix}1\\\\ 2\\\\ 3\\end{pmatrix} ",
-  "\\begin{bmatrix}2 & 1\\\\ 1 & 3\\end{bmatrix} ",
-  "\\mathbb{R}^{3} ","\\mathbb{R}^{m\\times n} ","\\vec{0} ","P^{2}=P "
- ],
- "trig_geometry": [
-  "\\sin^{2}\\theta+\\cos^{2}\\theta=1 ",
-  "\\tan\\theta=\\frac{\\sin\\theta}{\\cos\\theta} ",
-  "\\sin 2\\theta=2\\sin\\theta\\cos\\theta ",
-  "\\cos 2\\theta=1-2\\sin^{2}\\theta ",
-  "\\sin(\\alpha+\\beta) ","\\frac{a}{\\sin A}=\\frac{b}{\\sin B} ",
-  "c^{2}=a^{2}+b^{2}-2ab\\cos C ",
-  "A=\\pi r^{2} ","C=2\\pi r ","V=\\frac{4}{3}\\pi r^{3} ",
-  "A=\\frac{1}{2}bh ","V=lwh ",
-  "d=\\sqrt{(x_{2}-x_{1})^{2}+(y_{2}-y_{1})^{2}} ",
-  "m=\\frac{y_{2}-y_{1}}{x_{2}-x_{1}} ",
-  "(x-h)^{2}+(y-k)^{2}=r^{2} ",
-  "\\theta=\\frac{s}{r} ","180^{\\circ}=\\pi ","\\frac{\\pi}{4}=45^{\\circ} ",
-  "\\triangle ABC ","\\angle ABC=90^{\\circ} ","AB\\parallel CD ","l\\perp m ",
-  "\\alpha+\\beta+\\gamma=180^{\\circ} "
- ],
- "probability_stats": [
-  "\\bar{x}=\\frac{1}{n}\\sum x_{i} ",
-  "s^{2}=\\frac{1}{n-1}\\sum(x_{i}-\\bar{x})^{2} ",
-  "P(A\\mid B)=\\frac{P(B\\mid A)P(A)}{P(B)} ",
-  "P(A\\cup B)=P(A)+P(B)-P(A\\cap B) ",
-  "E[X]=\\sum x\\,p(x) ","\\operatorname{Var}(X)=E[X^{2}]-\\mu^{2} ",
-  "X\\sim N(\\mu,\\sigma^{2}) ",
-  "f(x)=\\frac{1}{\\sigma\\sqrt{2\\pi}}e^{-(x-\\mu)^{2}/2\\sigma^{2}} ",
-  "z=\\frac{x-\\mu}{\\sigma} ","\\binom{n}{k}p^{k}(1-p)^{n-k} ",
-  "H_{0}:\\mu=0 ","H_{1}:\\mu\\neq 0 ","\\alpha=0.05 ","r^{2}=0.98 ","\\chi^{2} ","t_{n-1} ",
-  "\\bar{X}\\pm 1.96\\frac{\\sigma}{\\sqrt{n}} ","\\sigma_{\\bar{x}}=\\frac{\\sigma}{\\sqrt{n}} "
- ],
- "physics": [
-  "E=mc^{2} ","F=ma ","\\vec{F}=m\\vec{a} ","F=G\\frac{m_{1}m_{2}}{r^{2}} ",
-  "v=v_{0}+at ","x=v_{0}t+\\frac{1}{2}at^{2} ","p=mv ","K=\\frac{1}{2}mv^{2} ","U=mgh ",
-  "W=Fd\\cos\\theta ","P=\\frac{W}{t} ","PV=nRT ","\\Delta U=Q-W ",
-  "\\eta=1-\\frac{T_{c}}{T_{h}} ","v=f\\lambda ",
-  "n_{1}\\sin\\theta_{1}=n_{2}\\sin\\theta_{2} ",
-  "\\frac{1}{f}=\\frac{1}{d_{o}}+\\frac{1}{d_{i}} ",
-  "V=IR ","P=IV ","R=\\frac{\\rho L}{A} ","F=k\\frac{q_{1}q_{2}}{r^{2}} ","E=\\frac{F}{q} ",
-  "i\\hbar\\frac{\\partial\\psi}{\\partial t}=\\hat{H}\\psi ",
-  "\\Delta x\\Delta p\\ge\\frac{\\hbar}{2} ","E=h\\nu ","\\lambda=\\frac{h}{p} ",
-  "T=2\\pi\\sqrt{\\frac{L}{g}} ","\\rho=\\frac{m}{V} ","a=\\frac{v^{2}}{r} ",
-  "g=9.8\\,\\mathrm{m/s^{2}} "
- ],
- "chemistry_units": [
-  "\\mathrm{H}_{2}\\mathrm{O} ","\\mathrm{CO}_{2} ",
-  "2\\mathrm{H}_{2}+\\mathrm{O}_{2}\\rightarrow 2\\mathrm{H}_{2}\\mathrm{O} ",
-  "\\mathrm{Na}^{+}+\\mathrm{Cl}^{-} ","{}^{14}_{6}\\mathrm{C} ",
-  "\\mathrm{pH}=-\\log[\\mathrm{H}^{+}] ","\\Delta G=\\Delta H-T\\Delta S ",
-  "\\mathrm{A}\\rightleftharpoons\\mathrm{B} ",
-  "25\\,^{\\circ}\\mathrm{C} ","100\\,\\mathrm{mL} ","5\\,\\mathrm{kg} ",
-  "3.0\\times10^{8}\\,\\mathrm{m/s} "
- ],
- "confusable_pairs": [
-  "0 O o ","1 l I ","2 z ","5 S ","6 b ","9 g ","q 9 ","s 5 ","u v ",
-  "x \\times ","\\times x ","\\alpha a ","\\gamma y ","\\nu v ","\\rho p ",
-  "\\sigma o ","\\tau t ","\\mu u ","\\omega w ","\\pi n ","\\theta 0 ",
-  "\\phi \\emptyset ","\\beta B ","\\delta d ","\\epsilon e ","\\kappa k ","\\chi x ",
-  "\\ell 1 ","\\Delta A ","\\cup u ","\\subset C ","\\in e ",
-  "\\cdot . ","- \\frac{1}{2} ","x2 x^{2} x_{2} ","a1 a^{1} a_{1} ","\\frac{1}{2}\\ \\ 1/2 "
- ]
+  "digits": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9"
+  ],
+  "numbers": [
+    "10",
+    "12",
+    "42",
+    "100",
+    "256",
+    "1024",
+    "2026",
+    "3.14",
+    "0.5",
+    "0.001",
+    "-7",
+    "-0.25",
+    "+9",
+    "1,000",
+    "1,000,000",
+    "2^{10}",
+    "50\\%",
+    "12\\%",
+    "0.05\\%",
+    "10^{-3}",
+    "2.5\\times10^{4}",
+    "6.02\\times10^{23}",
+    "\\frac{3}{4}",
+    "2\\frac{1}{2}",
+    "\\pm3",
+    "-\\frac{5}{2}",
+    "1:2",
+    "16:9"
+  ],
+  "lowercase": [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "g",
+    "h",
+    "i",
+    "j",
+    "k",
+    "l",
+    "m",
+    "n",
+    "o",
+    "p",
+    "q",
+    "r",
+    "s",
+    "t",
+    "u",
+    "v",
+    "w",
+    "x",
+    "y",
+    "z"
+  ],
+  "uppercase": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "E",
+    "F",
+    "G",
+    "H",
+    "I",
+    "J",
+    "K",
+    "L",
+    "M",
+    "N",
+    "O",
+    "P",
+    "Q",
+    "R",
+    "S",
+    "T",
+    "U",
+    "V",
+    "W",
+    "X",
+    "Y",
+    "Z"
+  ],
+  "greek": [
+    "\\alpha",
+    "\\beta",
+    "\\gamma",
+    "\\delta",
+    "\\epsilon",
+    "\\zeta",
+    "\\eta",
+    "\\theta",
+    "\\vartheta",
+    "\\iota",
+    "\\kappa",
+    "\\lambda",
+    "\\mu",
+    "\\nu",
+    "\\xi",
+    "\\pi",
+    "\\varpi",
+    "\\rho",
+    "\\sigma",
+    "\\varsigma",
+    "\\tau",
+    "\\upsilon",
+    "\\phi",
+    "\\varphi",
+    "\\chi",
+    "\\psi",
+    "\\omega",
+    "\\Gamma",
+    "\\Delta",
+    "\\Theta",
+    "\\Lambda",
+    "\\Xi",
+    "\\Pi",
+    "\\Sigma",
+    "\\Upsilon",
+    "\\Phi",
+    "\\Psi",
+    "\\Omega"
+  ],
+  "greek_context": [
+    "\\alpha_{i}",
+    "\\beta_{j}",
+    "\\gamma_{k}",
+    "\\theta_{1},\\theta_{2},...",
+    "\\Delta x",
+    "\\Delta t",
+    "\\omega_{0}",
+    "\\mu_{0}",
+    "\\sigma^{2}",
+    "\\Gamma_{n}",
+    "\\lambda\\rightarrow\\infty",
+    "\\phi+\\psi"
+  ],
+  "operators": [
+    "+",
+    "-",
+    "=",
+    "<",
+    ">",
+    "(",
+    ")",
+    "[",
+    "]",
+    "{",
+    "}",
+    ",",
+    ".",
+    "/",
+    "!",
+    "|",
+    "^",
+    "_",
+    ":",
+    ";",
+    "*",
+    "\\%",
+    "\\{",
+    "\\}",
+    "\\|",
+    "\\#",
+    "\\_",
+    "\\prime",
+    "\\times",
+    "\\div",
+    "\\pm",
+    "\\mp",
+    "\\cdot",
+    "\\circ",
+    "\\bullet",
+    "\\le",
+    "\\ge",
+    "\\ne",
+    "\\approx",
+    "\\equiv",
+    "\\sim",
+    "\\simeq",
+    "\\cong",
+    "\\propto",
+    "\\ll",
+    "\\gg",
+    "\\oplus",
+    "\\ominus",
+    "\\otimes",
+    "\\odot",
+    "\\angle",
+    "\\triangle",
+    "\\perp",
+    "\\partial",
+    "\\nabla",
+    "\\infty",
+    "\\hbar",
+    "\\aleph",
+    "\\dagger",
+    "\\models",
+    "\\backslash"
+  ],
+  "sets_logic": [
+    "\\in",
+    "\\notin",
+    "\\ni",
+    "\\subset",
+    "\\subseteq",
+    "\\subsetneq",
+    "\\supset",
+    "\\supseteq",
+    "\\cup",
+    "\\cap",
+    "\\emptyset",
+    "\\forall",
+    "\\exists",
+    "\\neg",
+    "\\wedge",
+    "\\vee",
+    "\\top",
+    "\\vdash",
+    "\\mathbb{N}",
+    "\\mathbb{Z}",
+    "\\mathbb{Q}",
+    "\\mathbb{R}",
+    "\\mathbb{C}",
+    "\\mathbb{P}",
+    "\\mathbb{N}\\subset\\mathbb{Z}",
+    "\\mathbb{Q}\\subset\\mathbb{R}",
+    "\\{x|x>0\\}",
+    "\\{1,2,3\\}"
+  ],
+  "arrows": [
+    "\\rightarrow",
+    "\\leftarrow",
+    "\\leftrightarrow",
+    "\\Leftrightarrow",
+    "\\Rightarrow",
+    "\\longrightarrow",
+    "\\mapsto",
+    "\\hookrightarrow",
+    "\\iff",
+    "\\rightleftharpoons"
+  ],
+  "functions": [
+    {
+      "label": "sin(x)",
+      "display": "\\sin(x)"
+    },
+    {
+      "label": "cos(\\theta)",
+      "display": "\\cos(\\theta)"
+    },
+    {
+      "label": "tan(x)",
+      "display": "\\tan(x)"
+    },
+    {
+      "label": "cot(\\theta)",
+      "display": "\\cot(\\theta)"
+    },
+    {
+      "label": "sec(\\theta)",
+      "display": "\\sec(\\theta)"
+    },
+    {
+      "label": "csc(\\theta)",
+      "display": "\\csc(\\theta)"
+    },
+    {
+      "label": "arcsin(x)",
+      "display": "\\arcsin(x)"
+    },
+    {
+      "label": "arccos(x)",
+      "display": "\\arccos(x)"
+    },
+    {
+      "label": "arctan(x)",
+      "display": "\\arctan(x)"
+    },
+    {
+      "label": "sinh(x)",
+      "display": "\\sinh(x)"
+    },
+    {
+      "label": "cosh(x)",
+      "display": "\\cosh(x)"
+    },
+    {
+      "label": "tanh(x)",
+      "display": "\\tanh(x)"
+    },
+    {
+      "label": "log(x)",
+      "display": "\\log(x)"
+    },
+    {
+      "label": "ln(x)",
+      "display": "\\ln(x)"
+    },
+    {
+      "label": "lg(x)",
+      "display": "\\lg(x)"
+    },
+    {
+      "label": "exp(x)",
+      "display": "\\exp(x)"
+    },
+    {
+      "label": "lim_{x\\rightarrow0}",
+      "display": "\\lim_{x\\to 0}"
+    },
+    {
+      "label": "max_{1\\le i\\le n}",
+      "display": "\\max_{1\\le i\\le n}"
+    },
+    {
+      "label": "min(a,b)",
+      "display": "\\min(a,b)"
+    },
+    {
+      "label": "sup_{y\\in C}",
+      "display": "\\sup_{y\\in C}"
+    },
+    {
+      "label": "inf_{x\\in S}",
+      "display": "\\inf_{x\\in S}"
+    },
+    {
+      "label": "det(A)",
+      "display": "\\det(A)"
+    },
+    {
+      "label": "dim(V)",
+      "display": "\\dim(V)"
+    },
+    {
+      "label": "ker(A)",
+      "display": "\\ker(A)"
+    },
+    {
+      "label": "deg(p)",
+      "display": "\\deg(p)"
+    },
+    {
+      "label": "gcd(12,18)",
+      "display": "\\gcd(12,18)"
+    },
+    {
+      "label": "argmax_{W}",
+      "display": "\\arg\\max_{W}"
+    },
+    {
+      "label": "argmax_{W}P(v)",
+      "display": "\\arg\\max_{W}\\prod_{v\\in V}P(v)"
+    },
+    {
+      "label": "sin^{2}(x)",
+      "display": "\\sin^{2}(x)"
+    },
+    {
+      "label": "log_{2}n",
+      "display": "\\log_{2}n"
+    },
+    {
+      "label": "ln|x|",
+      "display": "\\ln|x|"
+    },
+    {
+      "label": "tan^{-1}(x)",
+      "display": "\\tan^{-1}(x)"
+    },
+    {
+      "label": "sinh^{-1}\\frac{Z}{k}",
+      "display": "\\sinh^{-1}\\frac{Z}{k}"
+    },
+    {
+      "label": "tr(A)",
+      "display": "\\operatorname{tr}(A)"
+    },
+    {
+      "label": "sgn(x)",
+      "display": "\\operatorname{sgn}(x)"
+    },
+    {
+      "label": "Var(X)",
+      "display": "\\operatorname{Var}(X)"
+    }
+  ],
+  "accents": [
+    "\\hat{x}",
+    "\\overline{x}",
+    "\\tilde{x}",
+    "\\vec{v}",
+    "\\dot{x}",
+    "\\hat{\\beta}",
+    "\\overline{X}",
+    "\\tilde{f}",
+    "\\vec{F}",
+    "\\dot{m}",
+    "\\hat{AB}",
+    "\\tilde{xy}",
+    "\\overline{AB}",
+    "\\underline{ab}",
+    "\\hat{y}_{i}",
+    "\\overline{x}^{2}",
+    "\\dot{\\theta}",
+    "\\vec{\\nabla}",
+    "\\hat{n}",
+    "\\overline{u_{i}}"
+  ],
+  "styles": [
+    "\\mathbb{E}",
+    {
+      "label": "\\mathbb{E}[X]"
+    },
+    {
+      "label": "\\mathbb{P}(A)"
+    },
+    "\\mathbb{Z}_{n}",
+    "\\mathbb{C}^{2}"
+  ],
+  "big_operators": [
+    "\\sum",
+    "\\prod",
+    "\\int",
+    "\\iint",
+    "\\oint",
+    "\\bigcup",
+    "\\bigcap",
+    "\\bigoplus",
+    "\\sum_{i=1}^{n}",
+    "\\sum_{n=0}^{\\infty}",
+    "\\sum_{i,j}",
+    "\\prod_{k=1}^{m}",
+    "\\int_{a}^{b}",
+    "\\int_{0}^{\\infty}",
+    "\\int_{-\\infty}^{\\infty}",
+    "\\oint_{C}",
+    "\\bigcup_{i=1}^{n}A_{i}"
+  ],
+  "structures": [
+    "\\frac{1}{2}",
+    "\\frac{a}{b}",
+    "\\frac{x^{2}}{2}",
+    "\\frac{dy}{dx}",
+    "\\frac{a+b}{c-d}",
+    "\\frac{\\frac{1}{x}}{2}",
+    "\\frac{1}{1+\\frac{1}{x}}",
+    "\\frac{\\frac{a}{b}}{\\frac{c}{d}}",
+    "\\frac{1}{1+\\frac{1}{1+\\frac{1}{x}}}",
+    "1/2",
+    "\\sqrt{2}",
+    "\\sqrt{x+1}",
+    "\\sqrt[3]{8}",
+    "\\sqrt[n]{x}",
+    "\\sqrt{x^{2}+y^{2}}",
+    "\\sqrt{\\frac{a}{b}}",
+    "x^{2}",
+    "x_{i}",
+    "x_{i}^{2}",
+    "a_{1}+a_{2}",
+    "t_{0}",
+    "x_{n+1}",
+    "a_{ij}",
+    "x^{2n+1}",
+    "e^{-x^{2}}",
+    "2^{2^{n}}",
+    "x_{i_{k}}",
+    "{}^{14}C",
+    "y^{(n)}",
+    "x^{\\top}",
+    "A^{T}",
+    "|x|",
+    "\\|v\\|",
+    "\\lfloor x\\rfloor",
+    "\\lceil x\\rceil",
+    "\\langle u,v\\rangle",
+    "(\\frac{a}{b})",
+    "[\\frac{x+1}{2}]",
+    "\\{x\\in\\mathbb{R}:x>0\\}",
+    {
+      "label": "(\\begin{matrix}n\\\\ k\\end{matrix})",
+      "display": "\\binom{n}{k}"
+    },
+    {
+      "label": "(\\begin{matrix}a&b\\\\ c&d\\end{matrix})",
+      "display": "\\begin{pmatrix}a & b\\\\ c & d\\end{pmatrix}"
+    },
+    {
+      "label": "[\\begin{matrix}1&0\\\\ 0&1\\end{matrix}]",
+      "display": "\\begin{bmatrix}1 & 0\\\\ 0 & 1\\end{bmatrix}"
+    },
+    {
+      "label": "|\\begin{matrix}a&b\\\\ c&d\\end{matrix}|",
+      "display": "\\begin{vmatrix}a & b\\\\ c & d\\end{vmatrix}"
+    },
+    {
+      "label": "(\\begin{matrix}1\\\\ 2\\\\ 3\\end{matrix})",
+      "display": "\\begin{pmatrix}1\\\\ 2\\\\ 3\\end{pmatrix}"
+    },
+    {
+      "label": "\\{\\begin{matrix}x,x\\ge0\\\\ -x,x<0\\end{matrix}\\}",
+      "display": "\\begin{cases}x, & x\\ge 0\\\\ -x, & x<0\\end{cases}"
+    },
+    {
+      "label": "x=2,y=3,z=5",
+      "display": "\\begin{aligned}x &= 2\\\\ y &= 3\\\\ z &= 5\\end{aligned}"
+    }
+  ],
+  "primes_dots": [
+    "f^{\\prime}(x)",
+    "f^{\\prime\\prime}(x)",
+    "q_{4}^{\\prime}",
+    "x^{\\prime}",
+    "\\zeta_{S}^{\\prime}(0)",
+    "\\cdot\\cdot\\cdot",
+    "...",
+    "\\vdots",
+    "x_{1},x_{2},...,x_{n}"
+  ],
+  "rare_tokens": [
+    "?",
+    "\\&",
+    "\\triangleq",
+    "\\bigvee",
+    "\\bigwedge",
+    "\\bigcirc",
+    "\\Vdash",
+    "\\mathbb{B}",
+    "\\mathbb{F}",
+    "\\mathbb{K}",
+    "\\mathbb{Y}"
+  ],
+  "expressions": [
+    "1+1=2",
+    "2+3=5",
+    "7-4=3",
+    "3\\times4=12",
+    "6/2=3",
+    "x+y=7",
+    "y=2x+1",
+    "y=mx+b",
+    "2^{n}",
+    "e^{x}",
+    "x^{2}+y^{2}=z^{2}",
+    "a^{2}+b^{2}=c^{2}",
+    "f(x)=x^{2}",
+    "\\pi\\approx3.14",
+    "45^{\\circ}",
+    "n>0",
+    "x\\le5",
+    "a\\ne b",
+    "a\\rightarrow b",
+    "p\\propto1/s",
+    "\\alpha+\\beta=\\gamma",
+    "\\sum_{i=1}^{n}x_{i}",
+    "\\int_{0}^{1}xdx",
+    "\\overline{x}+\\overline{y}",
+    "a_{1},a_{2},...,a_{n}"
+  ],
+  "algebra": [
+    "2x+3=11",
+    "5x-7=3x+9",
+    "x^{2}-5x+6=0",
+    "x=\\frac{-b\\pm\\sqrt{b^{2}-4ac}}{2a}",
+    "(a+b)^{2}=a^{2}+2ab+b^{2}",
+    "a^{2}-b^{2}=(a+b)(a-b)",
+    "(x+1)(x-1)=x^{2}-1",
+    "\\frac{x}{3}+\\frac{1}{2}=1",
+    "\\frac{2}{x}=\\frac{3}{x+1}",
+    "|x-2|<5",
+    "-3\\le x<4",
+    "x^{2}+y^{2}=25",
+    "y=\\frac{1}{x}",
+    "f(x)=2x^{2}-3x+1",
+    "f(g(x))",
+    "f^{-1}(x)",
+    "a^{m}a^{n}=a^{m+n}",
+    {
+      "label": "log(ab)=log(a)+log(b)",
+      "display": "\\log(ab)=\\log a+\\log b"
+    },
+    {
+      "label": "log_{2}8=3",
+      "display": "\\log_{2}8=3"
+    },
+    {
+      "label": "e^{lnx}=x",
+      "display": "e^{\\ln x}=x"
+    },
+    "2^{10}=1024",
+    "\\sqrt{16}=4",
+    "\\sqrt[3]{27}=3",
+    "i^{2}=-1",
+    "z=a+bi",
+    "|z|=\\sqrt{a^{2}+b^{2}}",
+    "n!=n(n-1)!",
+    "0!=1",
+    {
+      "label": "(\\begin{matrix}n\\\\ k\\end{matrix})=\\frac{n!}{k!(n-k)!}",
+      "display": "\\binom{n}{k}=\\frac{n!}{k!(n-k)!}"
+    },
+    "\\sum_{k=1}^{n}k=\\frac{n(n+1)}{2}",
+    "a_{n}=a_{1}+(n-1)d",
+    "S_{n}=\\frac{a(1-r^{n})}{1-r}",
+    {
+      "label": "x\\equiv3(mod7)",
+      "display": "x\\equiv 3\\pmod{7}"
+    },
+    "a|b",
+    {
+      "label": "gcd(12,18)=6",
+      "display": "\\gcd(12,18)=6"
+    },
+    "x\\in\\mathbb{R}",
+    "A\\cup B",
+    "A\\cap B=\\emptyset",
+    "\\forall x>0",
+    "\\exists n\\in\\mathbb{N}",
+    "A\\subseteq B"
+  ],
+  "calculus": [
+    "\\frac{dy}{dx}=2x",
+    "\\frac{d}{dx}x^{n}=nx^{n-1}",
+    "\\frac{\\partial f}{\\partial x}",
+    "\\frac{\\partial^{2}u}{\\partial t^{2}}",
+    "\\nabla f",
+    "\\nabla\\cdot\\vec{F}",
+    "\\nabla\\times\\vec{B}",
+    "\\int x^{2}dx=\\frac{x^{3}}{3}+C",
+    "\\int_{0}^{1}xdx=\\frac{1}{2}",
+    {
+      "label": "\\int_{0}^{\\pi}sin(\\theta)d\\theta=2",
+      "display": "\\int_{0}^{\\pi}\\sin x\\,dx=2"
+    },
+    "\\int e^{-x^{2}}dx",
+    "\\int_{-\\infty}^{\\infty}e^{-x^{2}}dx=\\sqrt{\\pi}",
+    "\\int udv=uv-\\int vdu",
+    {
+      "label": "lim_{x\\rightarrow0}\\frac{sin(x)}{x}=1",
+      "display": "\\lim_{x\\to 0}\\frac{\\sin x}{x}=1"
+    },
+    {
+      "label": "lim_{n\\rightarrow\\infty}(1+\\frac{1}{n})^{n}=e",
+      "display": "\\lim_{n\\to\\infty}(1+\\frac{1}{n})^{n}=e"
+    },
+    "\\sum_{n=0}^{\\infty}x^{n}=\\frac{1}{1-x}",
+    "\\sum_{n=1}^{\\infty}\\frac{1}{n^{2}}=\\frac{\\pi^{2}}{6}",
+    "e^{x}=\\sum_{n=0}^{\\infty}\\frac{x^{n}}{n!}",
+    {
+      "label": "f^{\\prime}(x)=lim_{h\\rightarrow0}\\frac{f(x+h)-f(x)}{h}",
+      "display": "f'(x)=\\lim_{h\\to 0}\\frac{f(x+h)-f(x)}{h}"
+    },
+    {
+      "label": "\\frac{d}{dx}sin(x)=cos(x)",
+      "display": "\\frac{d}{dx}\\sin x=\\cos x"
+    },
+    {
+      "label": "\\frac{d}{dx}ln(x)=\\frac{1}{x}",
+      "display": "\\frac{d}{dx}\\ln x=\\frac{1}{x}"
+    },
+    {
+      "label": "(fg)^{\\prime}=f^{\\prime}g+fg^{\\prime}",
+      "display": "(fg)'=f'g+fg'"
+    },
+    {
+      "label": "(\\frac{f}{g})^{\\prime}=\\frac{f^{\\prime}g-fg^{\\prime}}{g^{2}}",
+      "display": "\\left(\\frac{f}{g}\\right)'=\\frac{f'g-fg'}{g^{2}}"
+    },
+    "\\frac{dy}{dx}=ky",
+    {
+      "label": "y^{\\prime\\prime}+y=0",
+      "display": "y''+y=0"
+    },
+    "\\frac{\\partial u}{\\partial t}=k\\nabla^{2}u",
+    "\\oint_{C}\\vec{F}\\cdot d\\vec{r}",
+    "\\iint_{D}f(x,y)dA",
+    "\\Delta x\\rightarrow0",
+    "\\frac{d^{2}y}{dx^{2}}>0"
+  ],
+  "linear_algebra": [
+    "A\\vec{x}=\\vec{b}",
+    {
+      "label": "\\vec{u}\\cdot\\vec{v}=|u||v|cos(\\theta)",
+      "display": "\\vec{u}\\cdot\\vec{v}=|u||v|\\cos\\theta"
+    },
+    "\\vec{a}\\times\\vec{b}",
+    {
+      "label": "det(A)=ad-bc",
+      "display": "\\det(A)=ad-bc"
+    },
+    {
+      "label": "A^{-1}=\\frac{1}{ad-bc}(\\begin{matrix}d&-b\\\\ -c&a\\end{matrix})",
+      "display": "A^{-1}=\\frac{1}{ad-bc}\\begin{pmatrix}d & -b\\\\ -c & a\\end{pmatrix}"
+    },
+    "AB\\ne BA",
+    "A^{\\top}A=I",
+    "A\\vec{v}=\\lambda\\vec{v}",
+    {
+      "label": "det(A-\\lambda I)=0",
+      "display": "\\det(A-\\lambda I)=0"
+    },
+    {
+      "label": "tr(A)=a_{11}+a_{22}",
+      "display": "\\operatorname{tr}(A)=a_{11}+a_{22}"
+    },
+    "\\|\\vec{v}\\|=\\sqrt{x^{2}+y^{2}+z^{2}}",
+    "\\hat{n}=\\frac{\\vec{v}}{\\|\\vec{v}\\|}",
+    {
+      "label": "[\\begin{matrix}2&1\\\\ 1&3\\end{matrix}]",
+      "display": "\\begin{bmatrix}2 & 1\\\\ 1 & 3\\end{bmatrix}"
+    },
+    "\\mathbb{R}^{3}",
+    "\\mathbb{R}^{m\\times n}",
+    "\\vec{0}",
+    "P^{2}=P"
+  ],
+  "trig_geometry": [
+    {
+      "label": "sin^{2}(\\theta)+cos^{2}(\\theta)=1",
+      "display": "\\sin^{2}\\theta+\\cos^{2}\\theta=1"
+    },
+    {
+      "label": "tan(\\theta)=\\frac{sin(\\theta)}{cos(\\theta)}",
+      "display": "\\tan\\theta=\\frac{\\sin\\theta}{\\cos\\theta}"
+    },
+    {
+      "label": "sin(2\\theta)=2sin(\\theta)cos(\\theta)",
+      "display": "\\sin 2\\theta=2\\sin\\theta\\cos\\theta"
+    },
+    {
+      "label": "cos(2\\theta)=1-2sin^{2}(\\theta)",
+      "display": "\\cos 2\\theta=1-2\\sin^{2}\\theta"
+    },
+    {
+      "label": "sin(\\alpha+\\beta)",
+      "display": "\\sin(\\alpha+\\beta)"
+    },
+    {
+      "label": "\\frac{a}{sin(A)}=\\frac{b}{sin(B)}",
+      "display": "\\frac{a}{\\sin A}=\\frac{b}{\\sin B}"
+    },
+    {
+      "label": "c^{2}=a^{2}+b^{2}-2abcos(C)",
+      "display": "c^{2}=a^{2}+b^{2}-2ab\\cos C"
+    },
+    "A=\\pi r^{2}",
+    "C=2\\pi r",
+    "V=\\frac{4}{3}\\pi r^{3}",
+    "A=\\frac{1}{2}bh",
+    "V=lwh",
+    "d=\\sqrt{(x_{2}-x_{1})^{2}+(y_{2}-y_{1})^{2}}",
+    "m=\\frac{y_{2}-y_{1}}{x_{2}-x_{1}}",
+    "(x-h)^{2}+(y-k)^{2}=r^{2}",
+    "\\theta=\\frac{s}{r}",
+    "180^{\\circ}=\\pi",
+    "\\frac{\\pi}{4}=45^{\\circ}",
+    "\\triangle ABC",
+    "\\angle ABC=90^{\\circ}",
+    {
+      "label": "AB||CD",
+      "display": "AB\\parallel CD"
+    },
+    "l\\perp m",
+    "\\alpha+\\beta+\\gamma=180^{\\circ}"
+  ],
+  "probability_stats": [
+    {
+      "label": "\\overline{x}=\\frac{1}{n}\\sum x_{i}",
+      "display": "\\bar{x}=\\frac{1}{n}\\sum x_{i}"
+    },
+    {
+      "label": "s^{2}=\\frac{1}{n-1}\\sum(x_{i}-\\overline{x})^{2}",
+      "display": "s^{2}=\\frac{1}{n-1}\\sum(x_{i}-\\bar{x})^{2}"
+    },
+    "P(A|B)=\\frac{P(B|A)P(A)}{P(B)}",
+    "P(A\\cup B)=P(A)+P(B)-P(A\\cap B)",
+    {
+      "label": "E[X]=\\sum xp(x)",
+      "display": "E[X]=\\sum x\\,p(x)"
+    },
+    {
+      "label": "Var(X)=E[X^{2}]-\\mu^{2}",
+      "display": "\\operatorname{Var}(X)=E[X^{2}]-\\mu^{2}"
+    },
+    "X\\sim N(\\mu,\\sigma^{2})",
+    "f(x)=\\frac{1}{\\sigma\\sqrt{2\\pi}}e^{-(x-\\mu)^{2}/2\\sigma^{2}}",
+    "z=\\frac{x-\\mu}{\\sigma}",
+    {
+      "label": "(\\begin{matrix}n\\\\ k\\end{matrix})p^{k}(1-p)^{n-k}",
+      "display": "\\binom{n}{k}p^{k}(1-p)^{n-k}"
+    },
+    "H_{0}:\\mu=0",
+    "H_{1}:\\mu\\ne0",
+    "\\alpha=0.05",
+    "r^{2}=0.98",
+    "\\chi^{2}",
+    "t_{n-1}",
+    {
+      "label": "\\overline{X}\\pm1.96\\frac{\\sigma}{\\sqrt{n}}",
+      "display": "\\bar{X}\\pm 1.96\\frac{\\sigma}{\\sqrt{n}}"
+    },
+    {
+      "label": "\\sigma_{\\overline{x}}=\\frac{\\sigma}{\\sqrt{n}}",
+      "display": "\\sigma_{\\bar{x}}=\\frac{\\sigma}{\\sqrt{n}}"
+    }
+  ],
+  "physics": [
+    "E=mc^{2}",
+    "F=ma",
+    "\\vec{F}=m\\vec{a}",
+    "F=G\\frac{m_{1}m_{2}}{r^{2}}",
+    "v=v_{0}+at",
+    "x=v_{0}t+\\frac{1}{2}at^{2}",
+    "p=mv",
+    "K=\\frac{1}{2}mv^{2}",
+    "U=mgh",
+    {
+      "label": "W=Fdcos(\\theta)",
+      "display": "W=Fd\\cos\\theta"
+    },
+    "P=\\frac{W}{t}",
+    "PV=nRT",
+    "\\Delta U=Q-W",
+    "\\eta=1-\\frac{T_{c}}{T_{h}}",
+    "v=f\\lambda",
+    {
+      "label": "n_{1}sin(\\theta_{1})=n_{2}sin(\\theta_{2})",
+      "display": "n_{1}\\sin\\theta_{1}=n_{2}\\sin\\theta_{2}"
+    },
+    "\\frac{1}{f}=\\frac{1}{d_{o}}+\\frac{1}{d_{i}}",
+    "V=IR",
+    "P=IV",
+    "R=\\frac{\\rho L}{A}",
+    "F=k\\frac{q_{1}q_{2}}{r^{2}}",
+    "E=\\frac{F}{q}",
+    "i\\hbar\\frac{\\partial\\psi}{\\partial t}=\\hat{H}\\psi",
+    "\\Delta x\\Delta p\\ge\\frac{\\hbar}{2}",
+    "E=h\\nu",
+    "\\lambda=\\frac{h}{p}",
+    "T=2\\pi\\sqrt{\\frac{L}{g}}",
+    "\\rho=\\frac{m}{V}",
+    "a=\\frac{v^{2}}{r}",
+    {
+      "label": "g=9.8m/s^{2}",
+      "display": "g=9.8\\,\\mathrm{m/s^{2}}"
+    }
+  ],
+  "chemistry_units": [
+    {
+      "label": "H_{2}O",
+      "display": "\\mathrm{H_{2}O}"
+    },
+    {
+      "label": "CO_{2}",
+      "display": "\\mathrm{CO_{2}}"
+    },
+    {
+      "label": "2H_{2}+O_{2}\\rightarrow2H_{2}O",
+      "display": "2\\mathrm{H}_{2}+\\mathrm{O}_{2}\\rightarrow 2\\mathrm{H}_{2}\\mathrm{O}"
+    },
+    {
+      "label": "Na^{+}+Cl^{-}",
+      "display": "\\mathrm{Na}^{+}+\\mathrm{Cl}^{-}"
+    },
+    {
+      "label": "{}^{14}_{6}C",
+      "display": "{}^{14}_{6}\\mathrm{C}"
+    },
+    {
+      "label": "pH=-log[H^{+}]",
+      "display": "\\mathrm{pH}=-\\log[\\mathrm{H}^{+}]"
+    },
+    "\\Delta G=\\Delta H-T\\Delta S",
+    {
+      "label": "A\\rightleftharpoons B",
+      "display": "\\mathrm{A}\\rightleftharpoons\\mathrm{B}"
+    },
+    {
+      "label": "25^{\\circ}C",
+      "display": "25\\,^{\\circ}\\mathrm{C}"
+    },
+    {
+      "label": "100mL",
+      "display": "100\\,\\mathrm{mL}"
+    },
+    {
+      "label": "5kg",
+      "display": "5\\,\\mathrm{kg}"
+    },
+    {
+      "label": "3.0\\times10^{8}m/s",
+      "display": "3.0\\times10^{8}\\,\\mathrm{m/s}"
+    }
+  ],
+  "confusable_pairs": [
+    "0Oo",
+    "1lI",
+    "2z",
+    "5S",
+    "6b",
+    "9g",
+    "q9",
+    "s5",
+    "uv",
+    "x\\times",
+    "\\times x",
+    "\\alpha a",
+    "\\gamma y",
+    "\\nu v",
+    "\\rho p",
+    "\\sigma o",
+    "\\tau t",
+    "\\mu u",
+    "\\omega w",
+    "\\pi n",
+    "\\theta0",
+    "\\phi\\emptyset",
+    "\\beta B",
+    "\\delta d",
+    "\\epsilon e",
+    "\\kappa k",
+    "\\chi x",
+    "l1",
+    "\\Delta A",
+    "\\cup u",
+    "\\subset C",
+    "\\in e",
+    "\\cdot.",
+    "-\\frac{1}{2}",
+    "x2x^{2}x_{2}",
+    "a1a^{1}a_{1}"
+  ]
 }
