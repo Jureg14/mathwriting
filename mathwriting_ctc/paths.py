@@ -25,7 +25,13 @@ COLAB_DRIVE = Path("/content/drive/MyDrive")
 def detect_platform() -> str:
     if KAGGLE_WORK.exists() and ("KAGGLE_KERNEL_RUN_TYPE" in os.environ or KAGGLE_INPUT.exists()):
         return "kaggle"
-    if importlib.util.find_spec("google.colab") is not None:
+    try:
+        # find_spec("google.colab") raises ModuleNotFoundError (not None) when the parent
+        # `google` package is absent — the common case on a clean local machine.
+        colab = importlib.util.find_spec("google.colab") is not None
+    except ImportError:
+        colab = False
+    if colab:
         return "colab"
     return "local"
 
@@ -138,6 +144,31 @@ def resolve(
     return paths, cfg, notes
 
 
+def _ckpt_recipe_note(path: Path) -> str | None:
+    """One-line summary of the recipe recorded inside ckpt_last.pt, or None.
+
+    torch is imported lazily (paths.py stays light); any read failure degrades to a
+    plain note. Surfacing the RECORDED recipe here means a recipe mismatch is visible
+    in the very log line that adopted the files - not minutes later inside train.
+    """
+    try:
+        import torch
+    except ImportError:
+        return None
+    try:
+        ck = torch.load(path, map_location="cpu", weights_only=False)
+        c = ck.get("config") or {}
+        st = ck.get("state") or {}
+        bits = [f"{k}={c[k]}" for k in ("LR", "EFFECTIVE_BATCH", "MAX_EPOCHS") if k in c]
+        if st.get("epoch") is not None:
+            bits.append(f"epoch {st['epoch']}")
+        if ck.get("git"):
+            bits.append(f"code {ck['git']}")
+        return "recorded recipe: " + ", ".join(bits) if bits else None
+    except Exception:                                            # noqa: BLE001
+        return None
+
+
 def adopt_kaggle_input(paths: RunPaths) -> str | None:
     """Continue from a previous version's output attached as a Kaggle input.
 
@@ -167,4 +198,6 @@ def adopt_kaggle_input(paths: RunPaths) -> str | None:
             copied += 1
     if (src / "logs").is_dir():
         shutil.copytree(src / "logs", paths.log_dir, dirs_exist_ok=True)
-    return f"adopted {copied} checkpoint file(s) from {src}"
+    note = f"adopted {copied} checkpoint file(s) from {src}"
+    recipe = _ckpt_recipe_note(paths.ckpt_dir / "ckpt_last.pt")
+    return f"{note} ({recipe})" if recipe else note

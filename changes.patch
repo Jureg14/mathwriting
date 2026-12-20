@@ -1,154 +1,526 @@
+--- a/mathwriting_ctc/training/checkpoint.py
++++ b/mathwriting_ctc/training/checkpoint.py
+@@ -134,6 +134,19 @@
+ 
+ 
+ # --------------------------------------------------------------------------- resume
++def recipe_diff(ck: dict, cfg) -> dict:
++    """Recipe keys where a checkpoint's recorded config disagrees with `cfg`.
++
++    The `config` dict inside a checkpoint is written by `_payload` at save time, so it is
++    ground truth about the run that PRODUCED the weights — worth remembering when the file
++    arrived via Kaggle's "attach a previous version's output": the notebook text in the
++    current editor proves nothing about the run that wrote the attached files.
++    """
++    old = ck.get("config", {})
++    recipe = cfg.recipe()
++    return {k: (old.get(k), recipe[k]) for k in recipe if old.get(k) != recipe[k]}
++
++
+ def check_resume_compat(ck: dict, cfg) -> None:
+     """A checkpoint trained under a different recipe must not be resumed silently.
+ 
+@@ -141,18 +154,21 @@
+     N_GPU / BATCH_SIZE / GRAD_ACCUM are deliberately NOT recipe keys: 16x2 on one GPU and
+     32x1 on two are the same recipe, so a run may move between sessions.
+     """
+-    old = ck.get("config", {})
+-    recipe = cfg.recipe()
+-    diff = {k: (old.get(k), recipe[k]) for k in recipe if old.get(k) != recipe[k]}
++    diff = recipe_diff(ck, cfg)
+     if diff and not cfg.FORCE_RESUME:
+         raise RuntimeError(
+             f"The checkpoint was trained with different settings (checkpoint, current): {diff}.\n"
++            "Those values come from the config recorded INSIDE the checkpoint when its weights "
++            "were saved — the recipe of the run that produced them, which may be an older "
++            "notebook version or one launched without the --set overrides, even when the "
++            "notebook you are editing now looks identical.\n"
++            "`python -m mathwriting_ctc ckpts` prints every ckpt_*.pt file's recorded recipe.\n"
+             "Resuming would mix two recipes - and a checkpoint that already finished all its "
+             "epochs would skip training entirely.\n"
+             f"For a NEW run: do not attach the old run's output as a Kaggle input and delete "
+             f"the ckpt_*.pt files in the checkpoint directory.\n"
+             "To continue anyway, set FORCE_RESUME=True (--set FORCE_RESUME=true).")
+-    old_micro = old.get("BATCH_SIZE")
++    old_micro = ck.get("config", {}).get("BATCH_SIZE")
+     state = ck.get("state", {})
+     # A different forward-pass size cuts an epoch into different batches, so a position in
+     # the MIDDLE of an epoch no longer points at the same samples. At an epoch boundary
+@@ -210,4 +226,107 @@
+ def adopt_resume(paths, vocab, cfg) -> str | None:
+     """Convenience for the train stage: prune the step CSV after a successful resume."""
+     # (kept separate so `try_resume` stays storage-agnostic and unit-testable)
+-    return None
+\ No newline at end of file
++    return None
++
++
++# --------------------------------------------------------------------------- inspection
++def summarize(path: Path) -> dict:
++    """What ONE checkpoint file records — metadata only, no weights kept in the result."""
++    path = Path(path)
++    ck = torch.load(path, map_location="cpu", weights_only=False)
++    if not isinstance(ck, dict) or not isinstance(ck.get("model"), dict):
++        return {"file": path.name, "source": "unknown"}
++    if ck.get("schema") == SCHEMA:
++        source = "v2"
++    elif set(ck) <= {"model", "epoch"}:
++        source = "snapshot"                    # save_epoch_snapshot's weights-only payload
++    else:
++        source = "monolith"                    # notebook-era dump: model+vocab, no schema
++    state = ck.get("state") or {}
++    return {"file": path.name, "size_mb": path.stat().st_size / 1e6, "source": source,
++            "git": ck.get("git"), "epoch": state.get("epoch", ck.get("epoch")),
++            "batch_idx": state.get("batch_idx"), "step": state.get("step"),
++            "best_cer": state.get("best_cer", ck.get("cer")),
++            "config": ck.get("config") or {}}
++
++
++def describe_checkpoints(target: Path, cfg) -> list[str]:
++    """One line per ckpt_*.pt under `target` (a directory or a single .pt file), each
++    ending in what resume would do against `cfg`'s recipe — for the `ckpts` stage."""
++    target = Path(target)
++    files = [target] if target.is_file() else sorted(target.glob("ckpt_*.pt"))
++    if not files:
++        return [f"no ckpt_*.pt files under {target} - nothing to adopt or resume"]
++    recipe = cfg.recipe()
++    lines: list[str] = []
++    for p in files:
++        try:
++            s = summarize(p)
++        except Exception as e:                                   # noqa: BLE001
++            lines.append(f"{p.name}: unreadable ({e})")
++            continue
++        if s["source"] == "snapshot":
++            lines.append(f"{p.name}: epoch snapshot (weights only, epoch {s['epoch']}) "
++                         "- used by ckpt averaging, never resumed")
++        elif s["source"] == "v2":
++            c = s["config"]
++            diff = {k: (c.get(k), recipe[k]) for k in recipe if c.get(k) != recipe[k]}
++            line = (f"{p.name}: epoch {s['epoch']} batch {s['batch_idx']} step {s['step']} "
++                    f"best CER {s['best_cer']}, saved by code {s['git']}")
++            if diff:
++                line += f" - INCOMPATIBLE with the current recipe: {diff}"
++                if cfg.FORCE_RESUME:
++                    line += " (FORCE_RESUME=True would override)"
++            else:
++                line += " - matches the current recipe"
++                ep = s["epoch"]
++                if ep is not None and ep >= cfg.MAX_EPOCHS:
++                    line += (f"; epoch {ep} >= MAX_EPOCHS {cfg.MAX_EPOCHS}: resume would "
++                             "skip training entirely")
++                else:
++                    line += f"; resume would continue at epoch {ep}"
++            lines.append(line)
++        elif s["source"] == "monolith":
++            lines.append(f"{p.name}: monolith (pre-v2) - train refuses it for resume; "
++                         "scoring stages accept it")
++        else:
++            lines.append(f"{p.name}: not a checkpoint this package understands")
++    return lines
++
++
++def resume_check(ckpt_dir: Path, cfg) -> tuple[str, str]:
++    """(status, detail) for the preflight report: what would happen if train resumed now?
++
++    Mirrors `try_resume`'s checks in order, without loading weights into a model — so a
++    bad attachment is visible at preflight time, before the dataset download, not 30
++    minutes later inside train.
++    """
++    path = Path(ckpt_dir, LAST)
++    if not path.exists():
++        return "ok", "no ckpt_last.pt - train starts fresh"
++    try:
++        ck = torch.load(path, map_location="cpu", weights_only=False)
++    except Exception as e:                                       # noqa: BLE001
++        return "warn", f"ckpt_last.pt unreadable ({e}) - train would fall back to ckpt_prev.pt"
++    if ck.get("schema") != SCHEMA:
++        return "fail", "pre-v2 (monolith) checkpoint - train refuses it (clean break)"
++    diff = recipe_diff(ck, cfg)
++    state = ck.get("state", {})
++    if diff and not cfg.FORCE_RESUME:
++        return "fail", (f"recipe mismatch {diff} - train will refuse; "
++                        "run `python -m mathwriting_ctc ckpts` for the recorded details")
++    old_micro = ck.get("config", {}).get("BATCH_SIZE")
++    if old_micro is not None and old_micro != cfg.BATCH_SIZE and state.get("batch_idx", 0) \
++            and not cfg.FORCE_RESUME:
++        return "fail", (f"stopped mid-epoch (batch_idx {state.get('batch_idx')}) with "
++                        f"{old_micro} samples per forward pass, this session uses "
++                        f"{cfg.BATCH_SIZE} - train will refuse (same GPU count, or "
++                        "FORCE_RESUME=True)")
++    if diff:
++        return "warn", (f"FORCE_RESUME=True overrides a recipe mismatch {diff} - the run "
++                        "continues under the CURRENT recipe")
++    if state.get("epoch", 0) >= cfg.MAX_EPOCHS:
++        return "warn", (f"epoch {state.get('epoch')} >= MAX_EPOCHS {cfg.MAX_EPOCHS}: "
++                        "resume would skip training entirely")
++    return "ok", (f"resume would continue at epoch {state.get('epoch')}, "
++                  f"batch {state.get('batch_idx')}")
+\ No newline at end of file
+--- a/mathwriting_ctc/paths.py
++++ b/mathwriting_ctc/paths.py
+@@ -25,7 +25,13 @@
+ def detect_platform() -> str:
+     if KAGGLE_WORK.exists() and ("KAGGLE_KERNEL_RUN_TYPE" in os.environ or KAGGLE_INPUT.exists()):
+         return "kaggle"
+-    if importlib.util.find_spec("google.colab") is not None:
++    try:
++        # find_spec("google.colab") raises ModuleNotFoundError (not None) when the parent
++        # `google` package is absent — the common case on a clean local machine.
++        colab = importlib.util.find_spec("google.colab") is not None
++    except ImportError:
++        colab = False
++    if colab:
+         return "colab"
+     return "local"
+ 
+@@ -138,6 +144,31 @@
+     return paths, cfg, notes
+ 
+ 
++def _ckpt_recipe_note(path: Path) -> str | None:
++    """One-line summary of the recipe recorded inside ckpt_last.pt, or None.
++
++    torch is imported lazily (paths.py stays light); any read failure degrades to a
++    plain note. Surfacing the RECORDED recipe here means a recipe mismatch is visible
++    in the very log line that adopted the files - not minutes later inside train.
++    """
++    try:
++        import torch
++    except ImportError:
++        return None
++    try:
++        ck = torch.load(path, map_location="cpu", weights_only=False)
++        c = ck.get("config") or {}
++        st = ck.get("state") or {}
++        bits = [f"{k}={c[k]}" for k in ("LR", "EFFECTIVE_BATCH", "MAX_EPOCHS") if k in c]
++        if st.get("epoch") is not None:
++            bits.append(f"epoch {st['epoch']}")
++        if ck.get("git"):
++            bits.append(f"code {ck['git']}")
++        return "recorded recipe: " + ", ".join(bits) if bits else None
++    except Exception:                                            # noqa: BLE001
++        return None
++
++
+ def adopt_kaggle_input(paths: RunPaths) -> str | None:
+     """Continue from a previous version's output attached as a Kaggle input.
+ 
+@@ -167,4 +198,6 @@
+             copied += 1
+     if (src / "logs").is_dir():
+         shutil.copytree(src / "logs", paths.log_dir, dirs_exist_ok=True)
+-    return f"adopted {copied} checkpoint file(s) from {src}"
+\ No newline at end of file
++    note = f"adopted {copied} checkpoint file(s) from {src}"
++    recipe = _ckpt_recipe_note(paths.ckpt_dir / "ckpt_last.pt")
++    return f"{note} ({recipe})" if recipe else note
+\ No newline at end of file
 --- a/mathwriting_ctc/cli.py
 +++ b/mathwriting_ctc/cli.py
 @@ -35,6 +35,7 @@
      "smoke": None,
      "scorecard": None,
      "history": None,
-+    "einktest": None,
++    "ckpts": None,
+     "einktest": None,
  }
  ORDER = ["data", "train", "eval", "export", "parity", "report", "release"]
- 
-@@ -110,6 +111,32 @@
+@@ -111,6 +112,11 @@
          if stage == "history":
              sp.add_argument("--last", type=int, default=0,
                              help="print only the last N epochs")
-+        if stage == "einktest":
-+            sp.add_argument("--samples", type=Path, required=True,
-+                            help="eink_collector output directory (manifest.jsonl + samples/), "
-+                                 "the samples/ dir, or one sample JSON")
-+            sp.add_argument("--ckpt", type=Path,
-+                            help="checkpoint to test (default: <run-dir>/checkpoints/ckpt_best.pt; "
-+                                 "old notebook-era checkpoints are loaded for scoring too)")
-+            sp.add_argument("--filter", default="",
-+                            help="only samples whose label contains this substring "
-+                                 "(case-insensitive, like the collector's viewer)")
-+            sp.add_argument("--limit", type=int,
-+                            help="cap the number of samples (after --filter)")
-+            sp.add_argument("--device", default="cpu", choices=("cpu", "cuda"))
-+            sp.add_argument("--sources", default="auto",
-+                            help="comma list: pytorch,onnx,onnx_fp32,onnx_int8 or 'auto' "
-+                                 "(pytorch + ONNX, exported on the fly when missing)")
-+            sp.add_argument("--decoders", default="greedy,beam", help="comma list: greedy,beam")
-+            sp.add_argument("--top-pairs", type=int, default=20)
-+            sp.add_argument("--worst-n", type=int, default=12,
-+                            help="how many worst samples to dump (0 disables the cut)")
-+            sp.add_argument("--show", default="auto", choices=("auto", "all", "none"),
-+                            help="per-sample truth|prediction lines (auto = all when <=40 samples)")
-+            sp.add_argument("--render", type=int, default=0,
-+                            help="render a PNG contact sheet of the N worst samples (0 = off)")
-+            sp.add_argument("--out", type=Path,
-+                            help="eink_test.json path (default <log-dir>/eink_test.json)")
- 
- 
-     return p
-@@ -227,6 +254,14 @@
++        if stage == "ckpts":
++            sp.add_argument("--dir", type=Path,
++                            help="checkpoint directory or a single .pt file to inspect "
++                                 "(default: this run's checkpoint dir; on Kaggle point it "
++                                 "at /kaggle/input/.../checkpoints BEFORE relying on it)")
+         if stage == "einktest":
+             sp.add_argument("--samples", type=Path, required=True,
+                             help="eink_collector output directory (manifest.jsonl + samples/), "
+@@ -158,6 +164,12 @@
+     paths.ensure()
+     adopted = adopt_kaggle_input(paths)
+     report = preflight(cfg, paths, skip_internet=getattr(args, "skip_internet", False))
++    try:
++        from .training.checkpoint import resume_check  # lazy: torch
++        status, detail = resume_check(paths.ckpt_dir, cfg)
++    except ImportError:                                 # torch-less environment
++        status, detail = "warn", "torch not installed - the checkpoint cannot be read here"
++    report.add("resume", status, detail)
+     if args.json:
+         print(json.dumps({
+             "ok": report.ok,
+@@ -254,6 +266,12 @@
          print(f"note: {n}")
      return history_stage.run(cfg, paths, args)
  
-+def _stage_einktest(cfg, paths, notes, args) -> int:
-+    from .stages import einktest as einktest_stage
++def _stage_ckpts(cfg, paths, notes, args) -> int:
++    from .stages import ckpts as ckpts_stage
 +    for n in notes:
 +        print(f"note: {n}")
-+    args.sources = [s.strip() for s in args.sources.split(",")]
-+    args.decoders = [d.strip() for d in args.decoders.split(",")]
-+    return einktest_stage.run(cfg, paths, args)
++    return ckpts_stage.run(cfg, paths, args)
 +
- def main(argv: list[str] | None = None) -> int:
-     argv = list(sys.argv[1:] if argv is None else argv)
-     parser = build_parser()
-@@ -248,7 +283,7 @@
+ def _stage_einktest(cfg, paths, notes, args) -> int:
+     from .stages import einktest as einktest_stage
+     for n in notes:
+@@ -283,7 +301,7 @@
             "train": _stage_train, "export": _stage_export, "parity": _stage_parity,
             "eval": _stage_eval, "report": _stage_report, "release": _stage_release,
             "smoke": _stage_smoke, "scorecard": _stage_scorecard,
--           "history": _stage_history}[args.stage]
-+           "history": _stage_history, "einktest": _stage_einktest}[args.stage]
+-           "history": _stage_history, "einktest": _stage_einktest}[args.stage]
++           "history": _stage_history, "ckpts": _stage_ckpts, "einktest": _stage_einktest}[args.stage]
      try:
          return handler(cfg, paths, notes, args)
      except Exception as e:                                       # noqa: BLE001
+--- a/mathwriting_ctc/stages/ckpts.py
++++ b/mathwriting_ctc/stages/ckpts.py
+@@ -0,0 +1,27 @@
++"""`ckpts` stage: what recipe do the checkpoint files on disk actually record?
++
++A checkpoint carries the config of the run that SAVED it (`_payload` writes
++`cfg.to_dict()`), so it is ground truth about the recipe behind those weights —
++even when the file arrived via Kaggle's "attach a previous version's output",
++where the notebook text in the current editor proves nothing about the run that
++produced the attached files. Run this BEFORE `train` (the Kaggle driver has a
++cell for it): a recipe mismatch then shows up here, before the dataset download,
++instead of failing inside train after `preflight` + `data` already ran.
++"""
++
++from __future__ import annotations
++
++from pathlib import Path
++
++
++def run(cfg, paths, args) -> int:
++    from ..training.checkpoint import describe_checkpoints  # lazy: torch
++
++    target = getattr(args, "dir", None) or paths.ckpt_dir
++    print(f"current recipe: LR={cfg.LR:g}, EFFECTIVE_BATCH={cfg.EFFECTIVE_BATCH}, "
++          f"MAX_EPOCHS={cfg.MAX_EPOCHS}, SEED={cfg.SEED}")
++    print(f"checkpoint files under {target}:")
++    for line in describe_checkpoints(Path(target), cfg):
++        print(f"  {line}")
++    print("resume guard details: preflight -> [resume] row, or train's error message")
++    return 0
+--- a/notebooks/train_kaggle.ipynb
++++ b/notebooks/train_kaggle.ipynb
+@@ -12,6 +12,9 @@
+     "\n",
+     "A dead session resumes by re-running from the `train` cell. To continue a previous version:\n",
+     "*Add data -> Notebook Output*, pick that version — `preflight`/`train` adopt its checkpoints.\n",
++    "A checkpoint records the recipe of the run that SAVED it, so the attached version may not\n",
++    "match this notebook's current `SETS` — the `ckpts` cell below prints the recorded recipe\n",
++    "and preflight's `[resume]` row flags any mismatch before the dataset download starts.\n",
+     "\n",
+     "Stage order matters: `export` and `parity` run BEFORE `eval`, because eval's per-artifact\n",
+     "decoder table scores the exported files. Set `MODE = \"smoke\"` for the minutes-long excerpt run."
+@@ -52,6 +55,18 @@
+    ]
+   },
+   {
++   "cell_type": "code",
++   "id": "a3b",
++   "metadata": {},
++   "execution_count": null,
++   "outputs": [],
++   "source": [
++    "# What recipe do the adopted/local checkpoints record? A mismatch (or a run that is\n",
++    "# already finished) shows HERE, before the ~0.5 h download - not inside train.\n",
++    "!python -m mathwriting_ctc ckpts {FLAGS}"
++   ]
++  },
++  {
+    "cell_type": "code",
+    "id": "a4",
+    "metadata": {},
+--- a/tests/test_checkpoint.py
++++ b/tests/test_checkpoint.py
+@@ -26,6 +26,13 @@
+                        history=list(history), ckpt_dir=d)
+ 
+ 
++def _save_under(rig, state, cfg, vocab=VOCAB):
++    """Save with an arbitrary recipe in the payload (model size is irrelevant here)."""
++    _, model, opt, sched, scaler, d = rig
++    cp.save_checkpoint(model, opt, sched, scaler, state, cfg=cfg, vocab=list(vocab),
++                       history=[], ckpt_dir=d)
++
++
+ def test_save_and_resume_roundtrip(rig):
+     st = TrainState(epoch=1, batch_idx=3, step=42, best_cer=0.25, eval_tag="rand30")
+     _save(rig, st)
+@@ -97,4 +104,71 @@
+     snaps = cp.snapshot_files(d)
+     assert [p.name for p in snaps] == ["ckpt_ep001.pt", "ckpt_ep002.pt"]   # epoch 0 pruned
+     avg = cp.average_state_dicts(snaps)
+-    assert float(avg["weight"].mean()) == pytest.approx(5.0)                # (4 + 6) / 2
+\ No newline at end of file
++    assert float(avg["weight"].mean()) == pytest.approx(5.0)                # (4 + 6) / 2
++
++
++# --------------------------------------------------------------------- inspection
++def test_the_reported_kaggle_mismatch_names_the_recorded_recipe(rig):
++    """The failure from the Kaggle log: a checkpoint saved under the package defaults
++    (LR=4e-4, EFFECTIVE_BATCH=32) meets a run launched with --set LR=1e-3
++    EFFECTIVE_BATCH=256 MAX_EPOCHS=32 on two GPUs."""
++    cfg, model, opt, sched, scaler, d = rig
++    old_run = Config.build("full")                       # defaults: LR 4e-4, EFFECTIVE_BATCH 32
++    _save_under(rig, TrainState(epoch=7, batch_idx=0, step=10_000, best_cer=0.2), old_run)
++    new_run = Config.build("full", [("MAX_EPOCHS", "32"), ("EFFECTIVE_BATCH", "256"),
++                                    ("LR", "1e-3")], n_gpu=2)
++    assert new_run.BATCH_SIZE == 32 and new_run.GRAD_ACCUM == 8      # ~16 samples per GPU
++    with pytest.raises(RuntimeError, match="different settings") as ei:
++        cp.try_resume(torch.nn.Linear(4, 4), opt, sched, scaler, d, VOCAB, new_run)
++    msg = str(ei.value)
++    assert "'LR': (0.0004, 0.001)" in msg and "'EFFECTIVE_BATCH': (32, 256)" in msg
++    assert "ckpts" in msg                                            # points at the inspector
++    # recipe_diff is the single comparison the error, preflight and ckpts all share
++    ck = torch.load(d / cp.LAST, map_location="cpu", weights_only=False)
++    assert cp.recipe_diff(ck, new_run) == {"LR": (0.0004, 0.001), "EFFECTIVE_BATCH": (32, 256)}
++    lines = "\n".join(cp.describe_checkpoints(d, new_run))
++    assert "INCOMPATIBLE" in lines and "epoch 7" in lines
++
++
++def test_resume_check_mirrors_try_resume_verdicts(rig):
++    cfg, model, opt, sched, scaler, d = rig
++    assert cp.resume_check(d, cfg) == ("ok", "no ckpt_last.pt - train starts fresh")
++    _save(rig, TrainState(epoch=0, batch_idx=0))
++    status, detail = cp.resume_check(d, cfg)
++    assert status == "ok" and "epoch 0" in detail
++    # recipe drift -> fail with the offending keys, unless FORCE_RESUME is set
++    other = Config.build("smoke", [("D_MODEL", "32"), ("N_HEADS", "2"), ("N_LAYERS", "1"),
++                                   ("D_FF", "64"), ("LR", "1e-3")], n_gpu=1)
++    status, detail = cp.resume_check(d, other)
++    assert status == "fail" and "recipe mismatch" in detail and "'LR'" in detail
++    forced = Config.build("smoke", [("D_MODEL", "32"), ("N_HEADS", "2"), ("N_LAYERS", "1"),
++                                    ("D_FF", "64"), ("LR", "1e-3"), ("FORCE_RESUME", "true")],
++                          n_gpu=1)
++    status, detail = cp.resume_check(d, forced)
++    assert status == "warn" and "FORCE_RESUME" in detail
++    # a finished checkpoint would silently skip -> warn
++    _save(rig, TrainState(epoch=cfg.MAX_EPOCHS, batch_idx=0))
++    status, detail = cp.resume_check(d, cfg)
++    assert status == "warn" and "skip training entirely" in detail
++
++
++def test_describe_checkpoints_labels_every_file_kind(rig):
++    cfg, model, opt, sched, scaler, d = rig
++    _save(rig, TrainState(epoch=1, batch_idx=0))
++    cp.save_epoch_snapshot(model, 3, d, keep=2)
++    torch.save({"model": {}, "epoch": 1, "vocab": VOCAB}, d / "ckpt_monolith.pt")
++    torch.save({"oops": 1}, d / "ckpt_junk.pt")
++
++    lines = {ln.split(":")[0]: ln for ln in cp.describe_checkpoints(d, cfg)}
++    assert "matches the current recipe" in lines["ckpt_last.pt"]
++    assert "epoch snapshot" in lines["ckpt_ep003.pt"]
++    assert "monolith" in lines["ckpt_monolith.pt"] and "refuses" in lines["ckpt_monolith.pt"]
++    assert "not a checkpoint" in lines["ckpt_junk.pt"]
++
++    # single-file mode and a foreign recipe both work
++    (one,) = cp.describe_checkpoints(d / cp.LAST, cfg)
++    assert "ckpt_last.pt" in one and "matches" in one
++    other = Config.build("smoke", [("D_MODEL", "32"), ("N_HEADS", "2"), ("N_LAYERS", "1"),
++                                   ("D_FF", "64"), ("LR", "1e-3")], n_gpu=1)
++    (line,) = cp.describe_checkpoints(d / cp.LAST, other)
++    assert "INCOMPATIBLE" in line and "'LR': (0.0004, 0.001)" in line
+\ No newline at end of file
+--- a/mathwriting_ctc/training/tests/test_paths.py
++++ b/mathwriting_ctc/training/tests/test_paths.py
+@@ -1,6 +1,8 @@
+ import os
+ import time
+ 
++import pytest
++
+ from mathwriting_ctc import paths as P
+ from mathwriting_ctc.config import Config
+ 
+@@ -89,4 +91,55 @@
+     monkeypatch.setattr(P, "KAGGLE_INPUT", tmp_path / "i")
+     (tmp_path / "w").mkdir(); (tmp_path / "i").mkdir()
+     paths, _, _ = P.resolve(Config.build("smoke"), platform="kaggle")
+-    assert P.adopt_kaggle_input(paths) is None
+\ No newline at end of file
++    assert P.adopt_kaggle_input(paths) is None
++
++
++def test_adopt_note_includes_the_recorded_recipe(tmp_path, monkeypatch):
++    """The mismatch that bit the Kaggle run must be visible in the adoption log line:
++    a defaults-recipe ckpt_last.pt reads back as 'recorded recipe: LR=0.0004, ...'."""
++    torch = pytest.importorskip("torch")
++    work, inp = tmp_path / "working", tmp_path / "input"
++    work.mkdir(); inp.mkdir()
++    monkeypatch.setattr(P, "KAGGLE_WORK", work)
++    monkeypatch.setattr(P, "KAGGLE_TEMP", tmp_path / "temp")
++    monkeypatch.setattr(P, "KAGGLE_INPUT", inp)
++    src = inp / "v1" / "checkpoints"
++    src.mkdir(parents=True)
++    torch.save({"schema": 2, "git": "abc1234",
++                "config": {"LR": 4e-4, "EFFECTIVE_BATCH": 32, "MAX_EPOCHS": 8},
++                "state": {"epoch": 7, "batch_idx": 0, "step": 999}, "model": {}},
++               src / "ckpt_last.pt")
++    paths, _, _ = P.resolve(Config.build("full"), platform="kaggle")
++    msg = P.adopt_kaggle_input(paths)
++    assert msg and "adopted 1 checkpoint file(s)" in msg
++    assert "recorded recipe: LR=0.0004, EFFECTIVE_BATCH=32, MAX_EPOCHS=8" in msg
++    assert "epoch 7" in msg and "code abc1234" in msg
++
++
++def test_adopt_note_survives_an_unreadable_checkpoint(tmp_path, monkeypatch):
++    # torch present but ckpt_last.pt is garbage -> plain note, no crash
++    pytest.importorskip("torch")
++    work, inp = tmp_path / "working", tmp_path / "input"
++    work.mkdir(); inp.mkdir()
++    monkeypatch.setattr(P, "KAGGLE_WORK", work)
++    monkeypatch.setattr(P, "KAGGLE_TEMP", tmp_path / "temp")
++    monkeypatch.setattr(P, "KAGGLE_INPUT", inp)
++    _touch(inp / "v1" / "checkpoints" / "ckpt_last.pt", time.time())
++    paths, _, _ = P.resolve(Config.build("full"), platform="kaggle")
++    msg = P.adopt_kaggle_input(paths)
++    assert msg and "recorded recipe" not in msg
++
++
++def test_detect_platform_survives_a_missing_google_package(tmp_path, monkeypatch):
++    """find_spec("google.colab") RAISES when the parent `google` package is absent —
++    which used to crash every CLI invocation on a clean local machine."""
++    import importlib.util
++
++    def boom(name, *a, **k):
++        if name == "google.colab":
++            raise ModuleNotFoundError("No module named 'google'")
++        return None
++
++    monkeypatch.setattr(importlib.util, "find_spec", boom)
++    monkeypatch.setattr(P, "KAGGLE_WORK", tmp_path / "missing")   # not created -> not kaggle
++    assert P.detect_platform() == "local"
+\ No newline at end of file
 --- a/README.md
 +++ b/README.md
-@@ -34,6 +34,7 @@
+@@ -34,12 +34,15 @@
  | `report` | CPU | error analysis, mining, metrics.json, figures — rebuilt entirely from disk |
  | `release` | CPU+node | hash-verified copies into `hf_release/`, parity gate, model card |
  | `scorecard` | CPU | baseline-weakness cuts on ANY checkpoint (v2 or old notebook ckpt): confusion pairs, CER by expression class, fp32->int8 + greedy->beam verdicts |
-+| `einktest` | CPU | score ANY checkpoint against samples collected with `tools/eink_collector`: per-sample label vs prediction, CER by prompt group / class / length, confusion pairs — needs NO dataset |
++| `ckpts` | CPU | what recipe does each `ckpt_*.pt` record, and would the current recipe resume it — run before a Kaggle commit to catch a bad attachment early |
+ | `einktest` | CPU | score ANY checkpoint against samples collected with `tools/eink_collector`: per-sample label vs prediction, CER by prompt group / class / length, confusion pairs — needs NO dataset |
  | `smoke` | any | the whole pipeline on the 1.5 MB excerpt |
  
  ```bash
-@@ -41,6 +42,8 @@
+ python -m mathwriting_ctc smoke                                # the excerpt, end to end
  python -m mathwriting_ctc preflight --mode full                # before a Kaggle commit
++python -m mathwriting_ctc ckpts --mode full                    # recipe recorded in each checkpoint
++python -m mathwriting_ctc ckpts --dir /kaggle/input/<nb>/checkpoints   # ...or in files not yet adopted
  python -m mathwriting_ctc train --mode full --set MAX_EPOCHS=6
  python -m mathwriting_ctc scorecard --mode smoke               # offline CPU; add --ckpt for old checkpoints
-+python -m mathwriting_ctc einktest --mode full \
-+    --samples tools/eink_collector/collected_samples           # e-ink QA on your own handwriting
- ```
+ python -m mathwriting_ctc einktest --mode full \
+@@ -57,6 +60,10 @@
+   (`scorecard` is the one exception: it loads them for scoring, never for training.)
+ - Recipe drift (`Config.recipe()`: LR/clip/aug/effective batch/seed/model+data shape) is
+   refused unless `--set FORCE_RESUME=true`. Moving between 1↔2 GPUs is allowed by design.
++- The recipe a checkpoint carries is the one recorded at SAVE time (`cfg.to_dict()` in the
++  payload) — the truth about the run that produced it, which on Kaggle can be an older
++  notebook version than the one you are editing. `ckpts` prints it per file, preflight's
++  `[resume]` row and the adoption note flag a mismatch, and `train` still refuses loudly.
+ - Kaggle cross-session resume: attach the previous version's output as an input;
+   `train` copies the newest `ckpt_*.pt` (never the `_smoke` ones).
  
- Kaggle driver: `notebooks/train_kaggle.ipynb` (pin the tag in its pip cell).
-@@ -85,6 +88,33 @@
- - CSV/JSONL schemas in `logs/` (the report stage and downstream tools parse them)
- - canonical JS in `src/` — the pipeline copies and verifies, it never edits
- 
-+## Testing on your own e-ink samples
-+
-+`tools/eink_collector/collector.py` saves (prompt, ink) pairs as JSON with the
-+label already in MathWriting ground-truth notation, so the prompts tokenize
-+straight into reference tokens. The `einktest` stage scores any checkpoint
-+against those files directly — no dataset download, no cache:
-+
-+```bash
-+python -m mathwriting_ctc einktest --mode full \
-+    --samples tools/eink_collector/collected_samples \
-+    --ckpt runs/full/checkpoints/ckpt_best.pt
-+```
-+
-+Each sample is preprocessed with the CHECKPOINT's own pipeline
-+(`data.preprocess.preprocess_ink`), then decoded with greedy and beam+stack
-+(add the exported ONNX artifacts with `--sources pytorch,onnx_int8`; missing
-+ONNX files are exported on the fly). Outputs in the run's log dir:
-+`eink_test.json` (full report), `eink_test.md` (one-pager),
-+`eink_test_predictions.jsonl` (label vs prediction per sample). Useful flags:
-+`--filter sqrt` (label substring), `--limit 50`, `--render 12` (PNG contact
-+sheet of the worst samples), `--show all|none`, `--json`, `--device cuda`.
-+
-+Two per-sample health flags matter on personal data: reference tokens that are
-+not in the checkpoint's vocab (they can never be predicted — extend prompts.json
-+or retrain) and labels longer than MAX_LABEL_TOKENS (longer than any training
-+target). Both are counted in the report instead of silently distorting CER.
-+
- ## Development
- 
- ```bash
---- a/tools/eink_collector/README.md
-+++ b/tools/eink_collector/README.md
-@@ -146,6 +146,31 @@
- layout) can ingest a collected split directly, e.g. as
- `data/mathwriting-eink/collected/*.inkml`.
- 
-+## Testing a trained model on collected samples
-+
-+You do not need the InkML export to evaluate: from the repo root (the checkout
-+that contains `mathwriting_ctc/`), the `einktest` stage scores any checkpoint
-+against the collected JSONs directly — no dataset download, no cache:
-+
-+```
-+python -m mathwriting_ctc einktest --mode full \
-+    --samples tools/eink_collector/collected_samples \
-+    --ckpt runs/full/checkpoints/ckpt_best.pt
-+```
-+
-+The stage preprocesses every sample with the same pipeline the model was
-+trained on (`data.preprocess.preprocess_ink`), decodes it (greedy + beam+stack;
-+`--sources pytorch,onnx_int8` adds the exported ONNX variants) and writes
-+`eink_test.json`, `eink_test.md` and `eink_test_predictions.jsonl`
-+(label vs prediction for every sample) to `runs/<mode>/checkpoints/logs/`.
-+The console shows CER per prompt group (digits / greek / expressions / ...),
-+the top confusion pairs and the worst samples. `--render 12` additionally
-+draws a PNG contact sheet of the worst samples' ink — the fastest way to spot
-+e-ink capture problems (thin strokes, shifted baseline, clipped ink). OOV
-+reference tokens and labels over MAX_LABEL_TOKENS are flagged per sample
-+instead of silently distorting CER. See the "Testing on your own e-ink
-+samples" section in the repo README for all flags.
-+
- ## Collecting on a real e-ink device (optional)
- 
- If your e-ink tablet has a browser, serve on the LAN and open the page on the

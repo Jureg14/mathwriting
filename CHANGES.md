@@ -1,104 +1,100 @@
-# einktest — test trained models against e-ink collector samples
+# Resume guard clarity — checkpoints now tell you their recipe
 
-Adds a new `einktest` stage to the `mathwriting_ctc` CLI that bridges the two
-halves of your setup: checkpoints produced by the `mathwriting_ctc/` pipeline
-and the `(prompt, ink)` pairs collected with `tools/eink_collector/`.
+Fixes the confusing Kaggle failure:
 
 ```
-python -m mathwriting_ctc einktest --mode full \
-    --samples tools/eink_collector/collected_samples \
-    --ckpt runs/full/checkpoints/ckpt_best.pt
+train failed: The checkpoint was trained with different settings (checkpoint, current):
+{'LR': (0.0004, 0.001), 'EFFECTIVE_BATCH': (32, 256)}.
 ```
 
-## What it does
+reported by a run whose notebook cell said `SETS = ["MAX_EPOCHS=32", "EFFECTIVE_BATCH=256", "LR=1e-3"]`.
 
-1. Loads ANY checkpoint (v2 or notebook-era monolith) via
-   `training.checkpoint.load_for_inference` and scores it under ITS OWN stored
-   config — exactly like `scorecard`.
-2. Reads the collector's `samples/*.json` (collector output dir, the `samples/`
-   dir itself, or one file), converts each record's per-point strokes to the
-   app-format columns and preprocesses them with the same
-   `data.preprocess.preprocess_ink` the training pipeline and the JS parity
-   gate use. Pressure (`p`) is dropped — the v2 layout has no pressure channel.
-3. Decodes with greedy and beam+stack (`--decoders`), from PyTorch and/or the
-   exported fp32/int8 ONNX artifacts (`--sources auto|pytorch|onnx|onnx_fp32|onnx_int8`;
-   missing ONNX files are exported on the fly, and a missing onnxruntime/onnx
-   install just degrades to PyTorch with a note).
-4. Reports:
-   - variant table (CER, exact, sub/del/ins, balanced, decode ms) per
-     source x decoder,
-   - CER by collector prompt group (digits / greek / expressions / ...) — the
-     group comes from each sample's `"group"` field,
-   - confusion pairs, CER by expression class and length bucket, worst samples
-     (the same pure functions the `scorecard` stage uses),
-   - per-sample label vs prediction lines on the console (`--show all|none`,
-     default prints everything when <= 40 samples).
-5. Writes to the run's log dir (`runs/<mode>/checkpoints/logs/` by default):
-   - `eink_test.json` — the full machine-readable report (incl. `per_sample`),
-   - `eink_test.md` — a scorecard-style one-pager,
-   - `eink_test_predictions.jsonl` — one line per sample: ref/hyp token lists,
-     edit distance, CER, balanced, OOV tokens, point/frame counts, timings,
-   - `eink_test.png` — with `--render N`, a contact sheet of the N worst
-     samples' ink drawn next to (label -> prediction).
+## Root cause (nothing is wrong with the guard — it was just invisible and late)
 
-Useful flags: `--filter sqrt` (label substring, like the collector's viewer),
-`--limit 50`, `--json` (report JSON as the ONLY stdout output, chatter moves to
-stderr), `--device cuda`, `--out PATH.json`, `--top-pairs`, `--worst-n`.
+1. Every checkpoint stores the **config of the run that saved it**: `_payload()` writes
+   `cfg.to_dict()` into the `.pt` file at save time. `check_resume_compat` compares that
+   recorded dict against the current `Config.recipe()`. The recorded values are ground
+   truth about how those weights were trained.
+2. `LR=0.0004` and `EFFECTIVE_BATCH=32` are **exactly the package defaults**
+   (`config.py`: `LR: float = 4e-4`, `EFFECTIVE_BATCH: int = 32`). So the run that
+   produced the adopted checkpoints was launched **without** `--set LR=1e-3` /
+   `--set EFFECTIVE_BATCH=256` — no code path can record 4e-4/32 for a run that had
+   those overrides active.
+3. How does that square with "both were ran from the same recipe"? Kaggle attaches the
+   output of **the version you pick**, produced by the cell contents **as of that
+   version's commit**. The repo's own `notebooks/train_kaggle.ipynb` still ships with
+   `SETS = []` — earlier commits of the driver ran with the defaults (and default
+   `MAX_EPOCHS=8`), and the current `SETS` text was added later. The checkpoint's
+   recorded config is the receipt; the notebook text you are editing proves nothing
+   about the attached version.
+4. The mismatch only surfaced **inside `train`**, after `preflight` + `data` had already
+   burned ~30 minutes of the commit's time budget.
 
-## Sample health flags
-
-The collector saves labels in MathWriting ground-truth notation, so each label
-tokenizes straight into reference tokens. Two per-sample flags matter on
-personal data and are counted (not silently dropped):
-
-- `oov` — reference tokens missing from the checkpoint's vocab. They can never
-  be predicted; if a token shows up often, either it is missing from training
-  (retrain) or the prompt used notation the model never saw.
-- `over` — the label tokenizes to more than MAX_LABEL_TOKENS, i.e. longer than
-  any training target (the data stage filters such targets out of training).
-
-## Files added / changed
+## What changed
 
 | File | Change |
 |---|---|
-| `mathwriting_ctc/eink.py` | NEW — pure helpers: collector record -> app ink conversion, sample discovery/loading with filter+limit, `ref_report` (tokenize + OOV/over flags), `group_breakdown`, `render_markdown`. No torch. |
-| `mathwriting_ctc/stages/einktest.py` | NEW — the stage: checkpoint loading, per-sample preprocessing, pytorch/ONNX inference, greedy/beam decoding, metrics, cuts, artifacts, console output. |
-| `mathwriting_ctc/cli.py` | MODIFIED — registered `"einktest": None` in `STAGES`, added the stage's argparse flags and the `_stage_einktest` handler (same pattern as `scorecard`). |
-| `tests/test_eink.py` | NEW — 11 tests: pure helper tests (no torch) + three torch end-to-end tests over a tiny checkpoint and a fake collector directory (auto-skip without torch, like the other torch tests). |
-| `README.md` | MODIFIED — stage table row, usage line, and a "Testing on your own e-ink samples" section. |
-| `tools/eink_collector/README.md` | MODIFIED — "Testing a trained model on collected samples" section. |
+| `mathwriting_ctc/training/checkpoint.py` | MODIFIED — the recipe comparison is extracted into `recipe_diff()` (single source of truth). `check_resume_compat`'s refusal message now explains that the values come from the config recorded inside the checkpoint, and points at the `ckpts` stage. NEW helpers: `summarize()` (metadata of one `.pt` file), `describe_checkpoints()` (one line per file: epoch/step/CER/code + compatible/incompatible verdict), `resume_check()` (the `(status, detail)` preflight uses). |
+| `mathwriting_ctc/stages/ckpts.py` | NEW — the `ckpts` stage: prints the current recipe and, per `ckpt_*.pt` file (dir or single file via `--dir`), what it records and whether resume would continue, be refused, or skip. Runs in seconds, CPU-only, no dataset. |
+| `mathwriting_ctc/cli.py` | MODIFIED — registered `"ckpts"` (with `--dir`), added `_stage_ckpts`, and `preflight` now appends a `[resume]` row to its report: `ok` (fresh / would continue at epoch N), `fail` (recipe mismatch / monolith / mid-epoch split change — i.e. train WILL refuse), `warn` (FORCE_RESUME override, or an already-finished checkpoint that would silently skip). |
+| `mathwriting_ctc/paths.py` | MODIFIED — `adopt_kaggle_input`'s note now ends with the adopted `ckpt_last.pt`'s recorded recipe, e.g. `adopted 7 checkpoint file(s) from ... (recorded recipe: LR=0.0004, EFFECTIVE_BATCH=32, MAX_EPOCHS=8, epoch 7, code abc1234)`. torch imported lazily; an unreadable file degrades to the plain note. ALSO FIXES a latent crash: `detect_platform()` raised `ModuleNotFoundError` on machines without any `google` package (`find_spec("google.colab")` raises when the parent package is missing), which broke every CLI stage locally. |
+| `notebooks/train_kaggle.ipynb` | MODIFIED — a `ckpts` cell between `preflight` and `data`, so a bad attachment is visible before the ~0.5 h download; header markdown explains the recorded-recipe semantics. |
+| `tests/test_checkpoint.py` | MODIFIED — 3 new tests, incl. `test_the_reported_kaggle_mismatch_names_the_recorded_recipe`, which reproduces the exact reported diff `{'LR': (0.0004, 0.001), 'EFFECTIVE_BATCH': (32, 256)}` (defaults recipe vs `--set LR=1e-3 EFFECTIVE_BATCH=256 MAX_EPOCHS=32` on 2 GPUs) and asserts the refusal names it and points at `ckpts`. |
+| `mathwriting_ctc/training/tests/test_paths.py` | MODIFIED — adoption note carries the recorded recipe; garbage `ckpt_last.pt` degrades gracefully; `detect_platform` regression test for the missing-`google` crash. |
+| `README.md` | MODIFIED — `ckpts` row in the stage table, usage lines, and a resume-semantics bullet on the save-time recipe. |
+
+## What the new output looks like
+
+```
+$ python -m mathwriting_ctc ckpts --mode full --set MAX_EPOCHS=32 --set EFFECTIVE_BATCH=256 --set LR=1e-3
+current recipe: LR=0.001, EFFECTIVE_BATCH=256, MAX_EPOCHS=32, SEED=42
+checkpoint files under /tmp/demo/runs/full/checkpoints:
+  ckpt_last.pt: epoch 8 batch 0 step 12345 best CER 0.31, saved by code 8dbcafd+dirty - INCOMPATIBLE with the current recipe: {'LR': (0.0004, 0.001), 'EFFECTIVE_BATCH': (32, 256)}
+  ckpt_prev.pt: epoch 8 batch 0 step 12345 best CER 0.31, saved by code 8dbcafd+dirty - INCOMPATIBLE with the current recipe: {'LR': (0.0004, 0.001), 'EFFECTIVE_BATCH': (32, 256)}
+```
+
+```
+$ python -m mathwriting_ctc preflight ...      # new last row of the report
+[FAIL] resume                  recipe mismatch {'LR': (0.0004, 0.001), 'EFFECTIVE_BATCH': (32, 256)} - train will refuse; run `python -m mathwriting_ctc ckpts` for the recorded details
+```
+
+Adoption note (preflight/train logs):
+
+```
+note: adopted 7 checkpoint file(s) from /kaggle/input/notebooks/.../checkpoints (recorded recipe: LR=0.0004, EFFECTIVE_BATCH=32, MAX_EPOCHS=8, epoch 7, code abc1234)
+```
 
 ## How to apply
 
-1. Copy `mathwriting_ctc/eink.py` and `mathwriting_ctc/stages/einktest.py` into
-   your repo.
-2. Copy `mathwriting_ctc/cli.py` over yours — it contains only the additive
-   `einktest` registration (or apply `changes.patch` if your `cli.py` is close
-   to the uploaded one).
-3. Copy `tests/test_eink.py`, and the two READMEs (or hand-merge them).
+1. Copy the four `mathwriting_ctc/` files and `notebooks/train_kaggle.ipynb` over yours,
+   plus the two test files and `README.md`; or `git apply changes.patch` on a tree that
+   matches the uploaded zip.
+2. On Kaggle, the one-cell version is enough if you don't want to replace the notebook:
+   add a cell after `preflight` containing `!python -m mathwriting_ctc ckpts {FLAGS}`.
 
-If your working tree matches the uploaded zip's `cli.py`, `git apply changes.patch`
-is the quickest route for the three modified files.
+## What to do about the stuck run
+
+The 7 adopted checkpoints are a defaults-recipe run (LR 4e-4 / batch 32 / `MAX_EPOCHS=8`
+defaults). Pick one:
+
+- **Fresh run under your real recipe (recommended):** remove the attached notebook-output
+  input (or re-add picking a version that actually ran with your SETS), and start from a
+  checkpoint-free directory. With this change, `preflight`'s `[resume]` row and the
+  `ckpts` cell confirm "no ckpt_last.pt - train starts fresh" before the download.
+- **Continue the old recipe instead:** run with `SETS = ["MAX_EPOCHS=32"]` (LR 4e-4 /
+  batch 32 are the defaults, so no override needed). That resumes cleanly and trains on
+  to epoch 32 under one consistent recipe.
+- **Force it (not recommended):** `--set FORCE_RESUME=true` continues under the CURRENT
+  recipe — LR jumps 4e-4 -> 1e-3 and the optimizer state was accumulated at batch 32;
+  preflight now shows this as a `[WARN]` row so it is at least a conscious choice.
 
 ## Validation done here
 
-- `ruff check` clean on all four Python files (repo config).
-- `tests/test_eink.py`: 11/11 pass (torch 2.16 CPU in this sandbox; the pure
-  tests also pass without torch).
-- Real end-to-end against your actual `collected_samples/` (323 samples):
-  variant table, per-group CER, confusion pairs, worst samples, JSONL, MD and
-  `--render` PNG all produced; `--json` stdout parses cleanly; ONNX absence
-  degraded gracefully to PyTorch-only.
-- The repo-wide `tests/test_io_encoding.py` guards pass with the new files
-  (all `write_text` calls pin `encoding="utf-8"`).
-
-`example_output/` contains the `--filter sqrt --render 6` report from a tiny
-RANDOM-WEIGHT smoke checkpoint (format demo only — the CER numbers are
-meaningless; run the stage against your real trained checkpoint for real ones).
-
-Note: the uploaded zip was missing `mathwriting_ctc/data/` (again — the same
-happened before, see REWORK_FIXES.md section A). The new code only uses that
-package through the same public surface `stages/scorecard.py` and
-`stages/eval.py` already use (`preprocess_ink`, `ink_from_app`,
-`tokenize_expression`, `make_maps`), so it works unchanged against your local,
-parity-pinned `data/` package. Nothing in `data/` needs to change.
+- `ruff` clean on all changed files (repo config).
+- `tests/` + `mathwriting_ctc/training/tests/`: **94 passed**; the only 21 errors are
+  collection errors from the absent `mathwriting_ctc/data` package (a known artifact of
+  the uploaded zip — REWORK_FIXES.md section A — untouched by this change).
+- End-to-end repro of the reported failure (defaults-recipe checkpoint vs the reported
+  recipe): `ckpts` labels both files INCOMPATIBLE with the exact diff from the log,
+  `train` refuses with the expanded message, `preflight`'s `[resume]` row is `[FAIL]`
+  before any download; `config`, `--version` and notebook JSON re-validated.

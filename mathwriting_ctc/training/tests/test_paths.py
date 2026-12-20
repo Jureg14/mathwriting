@@ -1,6 +1,8 @@
 import os
 import time
 
+import pytest
+
 from mathwriting_ctc import paths as P
 from mathwriting_ctc.config import Config
 
@@ -90,3 +92,54 @@ def test_smoke_never_adopts_a_full_checkpoint(tmp_path, monkeypatch):
     (tmp_path / "w").mkdir(); (tmp_path / "i").mkdir()
     paths, _, _ = P.resolve(Config.build("smoke"), platform="kaggle")
     assert P.adopt_kaggle_input(paths) is None
+
+
+def test_adopt_note_includes_the_recorded_recipe(tmp_path, monkeypatch):
+    """The mismatch that bit the Kaggle run must be visible in the adoption log line:
+    a defaults-recipe ckpt_last.pt reads back as 'recorded recipe: LR=0.0004, ...'."""
+    torch = pytest.importorskip("torch")
+    work, inp = tmp_path / "working", tmp_path / "input"
+    work.mkdir(); inp.mkdir()
+    monkeypatch.setattr(P, "KAGGLE_WORK", work)
+    monkeypatch.setattr(P, "KAGGLE_TEMP", tmp_path / "temp")
+    monkeypatch.setattr(P, "KAGGLE_INPUT", inp)
+    src = inp / "v1" / "checkpoints"
+    src.mkdir(parents=True)
+    torch.save({"schema": 2, "git": "abc1234",
+                "config": {"LR": 4e-4, "EFFECTIVE_BATCH": 32, "MAX_EPOCHS": 8},
+                "state": {"epoch": 7, "batch_idx": 0, "step": 999}, "model": {}},
+               src / "ckpt_last.pt")
+    paths, _, _ = P.resolve(Config.build("full"), platform="kaggle")
+    msg = P.adopt_kaggle_input(paths)
+    assert msg and "adopted 1 checkpoint file(s)" in msg
+    assert "recorded recipe: LR=0.0004, EFFECTIVE_BATCH=32, MAX_EPOCHS=8" in msg
+    assert "epoch 7" in msg and "code abc1234" in msg
+
+
+def test_adopt_note_survives_an_unreadable_checkpoint(tmp_path, monkeypatch):
+    # torch present but ckpt_last.pt is garbage -> plain note, no crash
+    pytest.importorskip("torch")
+    work, inp = tmp_path / "working", tmp_path / "input"
+    work.mkdir(); inp.mkdir()
+    monkeypatch.setattr(P, "KAGGLE_WORK", work)
+    monkeypatch.setattr(P, "KAGGLE_TEMP", tmp_path / "temp")
+    monkeypatch.setattr(P, "KAGGLE_INPUT", inp)
+    _touch(inp / "v1" / "checkpoints" / "ckpt_last.pt", time.time())
+    paths, _, _ = P.resolve(Config.build("full"), platform="kaggle")
+    msg = P.adopt_kaggle_input(paths)
+    assert msg and "recorded recipe" not in msg
+
+
+def test_detect_platform_survives_a_missing_google_package(tmp_path, monkeypatch):
+    """find_spec("google.colab") RAISES when the parent `google` package is absent —
+    which used to crash every CLI invocation on a clean local machine."""
+    import importlib.util
+
+    def boom(name, *a, **k):
+        if name == "google.colab":
+            raise ModuleNotFoundError("No module named 'google'")
+        return None
+
+    monkeypatch.setattr(importlib.util, "find_spec", boom)
+    monkeypatch.setattr(P, "KAGGLE_WORK", tmp_path / "missing")   # not created -> not kaggle
+    assert P.detect_platform() == "local"

@@ -35,6 +35,7 @@ STAGES: dict[str, int | None] = {
     "smoke": None,
     "scorecard": None,
     "history": None,
+    "ckpts": None,
     "einktest": None,
 }
 ORDER = ["data", "train", "eval", "export", "parity", "report", "release"]
@@ -111,6 +112,11 @@ def build_parser() -> argparse.ArgumentParser:
         if stage == "history":
             sp.add_argument("--last", type=int, default=0,
                             help="print only the last N epochs")
+        if stage == "ckpts":
+            sp.add_argument("--dir", type=Path,
+                            help="checkpoint directory or a single .pt file to inspect "
+                                 "(default: this run's checkpoint dir; on Kaggle point it "
+                                 "at /kaggle/input/.../checkpoints BEFORE relying on it)")
         if stage == "einktest":
             sp.add_argument("--samples", type=Path, required=True,
                             help="eink_collector output directory (manifest.jsonl + samples/), "
@@ -158,6 +164,12 @@ def _stage_preflight(cfg, paths, notes, args) -> int:
     paths.ensure()
     adopted = adopt_kaggle_input(paths)
     report = preflight(cfg, paths, skip_internet=getattr(args, "skip_internet", False))
+    try:
+        from .training.checkpoint import resume_check  # lazy: torch
+        status, detail = resume_check(paths.ckpt_dir, cfg)
+    except ImportError:                                 # torch-less environment
+        status, detail = "warn", "torch not installed - the checkpoint cannot be read here"
+    report.add("resume", status, detail)
     if args.json:
         print(json.dumps({
             "ok": report.ok,
@@ -254,6 +266,12 @@ def _stage_history(cfg, paths, notes, args) -> int:
         print(f"note: {n}")
     return history_stage.run(cfg, paths, args)
 
+def _stage_ckpts(cfg, paths, notes, args) -> int:
+    from .stages import ckpts as ckpts_stage
+    for n in notes:
+        print(f"note: {n}")
+    return ckpts_stage.run(cfg, paths, args)
+
 def _stage_einktest(cfg, paths, notes, args) -> int:
     from .stages import einktest as einktest_stage
     for n in notes:
@@ -283,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
            "train": _stage_train, "export": _stage_export, "parity": _stage_parity,
            "eval": _stage_eval, "report": _stage_report, "release": _stage_release,
            "smoke": _stage_smoke, "scorecard": _stage_scorecard,
-           "history": _stage_history, "einktest": _stage_einktest}[args.stage]
+           "history": _stage_history, "ckpts": _stage_ckpts, "einktest": _stage_einktest}[args.stage]
     try:
         return handler(cfg, paths, notes, args)
     except Exception as e:                                       # noqa: BLE001

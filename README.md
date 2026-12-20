@@ -34,12 +34,15 @@ preflight -> data -> train -> export -> parity -> eval -> report -> release
 | `report` | CPU | error analysis, mining, metrics.json, figures — rebuilt entirely from disk |
 | `release` | CPU+node | hash-verified copies into `hf_release/`, parity gate, model card |
 | `scorecard` | CPU | baseline-weakness cuts on ANY checkpoint (v2 or old notebook ckpt): confusion pairs, CER by expression class, fp32->int8 + greedy->beam verdicts |
+| `ckpts` | CPU | what recipe does each `ckpt_*.pt` record, and would the current recipe resume it — run before a Kaggle commit to catch a bad attachment early |
 | `einktest` | CPU | score ANY checkpoint against samples collected with `tools/eink_collector`: per-sample label vs prediction, CER by prompt group / class / length, confusion pairs — needs NO dataset |
 | `smoke` | any | the whole pipeline on the 1.5 MB excerpt |
 
 ```bash
 python -m mathwriting_ctc smoke                                # the excerpt, end to end
 python -m mathwriting_ctc preflight --mode full                # before a Kaggle commit
+python -m mathwriting_ctc ckpts --mode full                    # recipe recorded in each checkpoint
+python -m mathwriting_ctc ckpts --dir /kaggle/input/<nb>/checkpoints   # ...or in files not yet adopted
 python -m mathwriting_ctc train --mode full --set MAX_EPOCHS=6
 python -m mathwriting_ctc scorecard --mode smoke               # offline CPU; add --ckpt for old checkpoints
 python -m mathwriting_ctc einktest --mode full \
@@ -57,6 +60,10 @@ Kaggle driver: `notebooks/train_kaggle.ipynb` (pin the tag in its pip cell).
   (`scorecard` is the one exception: it loads them for scoring, never for training.)
 - Recipe drift (`Config.recipe()`: LR/clip/aug/effective batch/seed/model+data shape) is
   refused unless `--set FORCE_RESUME=true`. Moving between 1↔2 GPUs is allowed by design.
+- The recipe a checkpoint carries is the one recorded at SAVE time (`cfg.to_dict()` in the
+  payload) — the truth about the run that produced it, which on Kaggle can be an older
+  notebook version than the one you are editing. `ckpts` prints it per file, preflight's
+  `[resume]` row and the adoption note flag a mismatch, and `train` still refuses loudly.
 - Kaggle cross-session resume: attach the previous version's output as an input;
   `train` copies the newest `ckpt_*.pt` (never the `_smoke` ones).
 
